@@ -1,0 +1,228 @@
+"""High-level read operations: OData building, paging/truncation, model mapping.
+
+Everything here is GET-only (it only holds a ``ReadClient``).
+"""
+
+from __future__ import annotations
+
+import contextlib
+from typing import Any, TypeVar
+
+from pydantic import BaseModel
+
+from sccm_mcp.client import entities as ent
+from sccm_mcp.client.odata import (
+    Clause,
+    Contains,
+    Entity,
+    Eq,
+    StartsWith,
+    build_params,
+    entity_key_path,
+    validate_collection_id,
+    validate_id,
+)
+from sccm_mcp.client.read import ReadClient
+from sccm_mcp.config import Settings
+from sccm_mcp.errors import AdminServiceError, NotFoundError, ValidationFailure
+from sccm_mcp.models import (
+    Application,
+    ClientStatus,
+    Collection,
+    CollectionMember,
+    Deployment,
+    Device,
+    Page,
+    PrimaryUser,
+    SiteInfo,
+)
+
+M = TypeVar("M", bound=BaseModel)
+
+
+class Reader:
+    def __init__(self, client: ReadClient, settings: Settings) -> None:
+        self._c = client
+        self._s = settings
+
+    # --- generic query ---
+    async def _query(
+        self,
+        entity: Entity,
+        model: type[M],
+        *,
+        where: list[Clause] | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[M]:
+        limit = limit or self._s.default_page_size
+        limit = min(limit, self._s.max_page_size)
+        # Ask for one extra row to detect truncation without a $count call.
+        params = build_params(
+            entity,
+            select=sorted(entity.fields),
+            where=where,
+            top=limit + 1,
+            skip=offset,
+            max_top=self._s.max_page_size + 1,
+        )
+        data = await self._c.get(entity.path, params)
+        rows = _rows(data)
+        has_more = len(rows) > limit or "@odata.nextLink" in data
+        rows = rows[:limit]
+        items = [model.model_validate(r) for r in rows]
+        return Page[M](
+            items=items,
+            count=len(items),
+            offset=offset,
+            truncated=has_more,
+            next_offset=offset + len(items) if has_more else None,
+            notice=(
+                f"Results truncated at {limit}; call again with offset={offset + len(items)}."
+                if has_more
+                else None
+            ),
+        )
+
+    async def _one(self, entity: Entity, model: type[M], key: int) -> M:
+        data = await self._c.get(
+            entity_key_path(entity, key), build_params(entity, select=sorted(entity.fields))
+        )
+        if not isinstance(data, dict) or not data or ("value" in data and not data["value"]):
+            raise NotFoundError(f"No {entity.path.split('/')[-1]} with ID {key}.")
+        if "value" in data:
+            data = data["value"][0]
+        return model.model_validate(data)
+
+    # --- verified-route reads ---
+    async def get_site_info(self) -> SiteInfo:
+        data = await self._c.get(
+            ent.SITE.path, build_params(ent.SITE, select=sorted(ent.SITE.fields), top=1)
+        )
+        rows = _rows(data)
+        if not rows:
+            raise NotFoundError("The site did not return SMS_Site information.")
+        return SiteInfo.model_validate(rows[0])
+
+    async def get_device(
+        self, *, resource_id: int | None = None, name: str | None = None
+    ) -> Device:
+        if (resource_id is None) == (name is None):
+            raise ValidationFailure("Provide exactly one of resource_id or name.")
+        if resource_id is not None:
+            return await self._one(ent.DEVICE, Device, validate_id(resource_id))
+        assert name is not None  # noqa: S101 - narrowed above
+        page = await self._query(ent.DEVICE, Device, where=[Eq("Name", name)], limit=2)
+        if not page.items:
+            raise NotFoundError(f"No device named {name!r}.")
+        if len(page.items) > 1:
+            raise ValidationFailure(f"Device name {name!r} is ambiguous; use resource_id.")
+        return page.items[0]
+
+    async def search_devices(
+        self,
+        name: str,
+        *,
+        match: str = "startswith",
+        client_only: bool = False,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[Device]:
+        where: list[Clause] = [
+            StartsWith("Name", name) if match == "startswith" else Contains("Name", name)
+        ]
+        if match not in {"startswith", "contains"}:
+            raise ValidationFailure("match must be 'startswith' or 'contains'.")
+        if client_only:
+            where.append(Eq("Client", 1))
+        return await self._query(ent.DEVICE, Device, where=where, limit=limit, offset=offset)
+
+    async def get_device_collections(self, resource_id: int) -> list[Collection]:
+        """Documented call: Device(<id>)/ResourceCollectionMembership?$expand=Collection&$select=Collection."""
+        path = f"{entity_key_path(ent.V1_DEVICE, validate_id(resource_id))}/ResourceCollectionMembership"
+        data = await self._c.get(
+            path, build_params(ent.V1_DEVICE, select=["Collection"], expand=["Collection"])
+        )
+        out: list[Collection] = []
+        for row in _rows(data):
+            c = row.get("Collection", row) if isinstance(row, dict) else {}
+            if isinstance(c, dict) and ("CollectionID" in c or "CollectionId" in c):
+                c = {"CollectionID": c.get("CollectionID", c.get("CollectionId")), **c}
+                out.append(Collection.model_validate(c))
+        return out[: self._s.max_page_size]
+
+    async def list_collections(
+        self,
+        *,
+        name_prefix: str | None = None,
+        collection_type: int | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[Collection]:
+        where: list[Clause] = []
+        if name_prefix:
+            where.append(StartsWith("Name", name_prefix))
+        if collection_type is not None:
+            if collection_type not in (1, 2):
+                raise ValidationFailure("collection_type must be 1 (user) or 2 (device).")
+            where.append(Eq("CollectionType", collection_type))
+        return await self._query(
+            ent.COLLECTION, Collection, where=where, limit=limit, offset=offset
+        )
+
+    # --- UNVERIFIED reads (gated by SCCM_MCP_ENABLE_UNVERIFIED) ---
+    async def get_collection_members(
+        self, collection_id: str, *, limit: int | None = None, offset: int = 0
+    ) -> Page[CollectionMember]:
+        where: list[Clause] = [Eq("CollectionID", validate_collection_id(collection_id))]
+        return await self._query(
+            ent.COLLECTION_MEMBER, CollectionMember, where=where, limit=limit, offset=offset
+        )
+
+    async def get_client_status(self, resource_id: int) -> ClientStatus:
+        rid = validate_id(resource_id)
+        page = await self._query(
+            ent.CLIENT_SUMMARY, ClientStatus, where=[Eq("ResourceID", rid)], limit=1
+        )
+        if not page.items:
+            raise NotFoundError(f"No client health data for device {rid}.")
+        status = page.items[0]
+        with contextlib.suppress(AdminServiceError):  # version is a nice-to-have
+            status.client_version = (await self.get_device(resource_id=rid)).client_version
+        return status
+
+    async def list_applications(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[Application]:
+        where: list[Clause] = (
+            [Contains("LocalizedDisplayName", name_contains)] if name_contains else []
+        )
+        return await self._query(
+            ent.APPLICATION, Application, where=where, limit=limit, offset=offset
+        )
+
+    async def list_deployments(
+        self, *, collection_id: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[Deployment]:
+        where: list[Clause] = (
+            [Eq("CollectionID", validate_collection_id(collection_id))] if collection_id else []
+        )
+        return await self._query(
+            ent.DEPLOYMENT, Deployment, where=where, limit=limit, offset=offset
+        )
+
+    async def get_primary_users(self, resource_id: int) -> list[PrimaryUser]:
+        where: list[Clause] = [Eq("ResourceID", validate_id(resource_id)), Eq("IsActive", 1)]
+        page = await self._query(
+            ent.USER_MACHINE_RELATION, PrimaryUser, where=where, limit=self._s.max_page_size
+        )
+        return page.items
+
+
+def _rows(data: Any) -> list[dict[str, Any]]:
+    if not isinstance(data, dict):
+        raise NotFoundError("Unexpected AdminService response shape.")
+    value = data.get("value")
+    if isinstance(value, list):
+        return [r for r in value if isinstance(r, dict)]
+    return [data] if data else []

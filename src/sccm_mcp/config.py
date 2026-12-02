@@ -1,0 +1,137 @@
+"""Configuration via environment variables (``SCCM_MCP_*``). ``.env`` is for local dev only."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from sccm_mcp.errors import ConfigError
+
+_SERVER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,252}(:\d{1,5})?")
+_BASE_PATH_RE = re.compile(r"/[A-Za-z0-9_./\-]{0,200}")
+
+
+def _split_csv(value: object) -> object:
+    if isinstance(value, str):
+        return [p.strip() for p in value.split(",") if p.strip()]
+    return value
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="SCCM_MCP_", extra="ignore", frozen=True)
+
+    # --- connection ---
+    server: str = Field(description="SMS Provider FQDN, e.g. sccm.example.com (optional :port).")
+    base_path: str = "/AdminService"
+    auth: Literal["negotiate", "none"] = "negotiate"
+    username: str | None = None
+    password: SecretStr | None = None
+    insecure_skip_tls_verify: bool = False
+    ca_bundle: Path | None = None
+    timeout_seconds: float = Field(30.0, gt=0, le=300)
+    max_retries: int = Field(3, ge=0, le=5)
+
+    # --- output shaping ---
+    default_page_size: int = Field(50, ge=1, le=1000)
+    max_page_size: int = Field(200, ge=1, le=1000)
+
+    # --- tiers ---
+    enable_write: bool = False
+    enable_destructive: bool = False
+    enable_unverified: bool = False
+
+    # --- safety limits ---
+    max_targets: int = Field(25, ge=1, le=1000)
+    plan_ttl_seconds: int = Field(300, ge=30, le=3600)
+    allowed_collection_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    allowed_collection_prefixes: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    write_rate_per_minute: int = Field(30, ge=1, le=600)
+    max_concurrent_writes: int = Field(2, ge=1, le=10)
+
+    # --- logging / audit ---
+    audit_log_path: Path | None = None
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    # --- transport ---
+    transport: Literal["stdio", "streamable-http"] = "stdio"
+    http_host: str = "127.0.0.1"
+    http_port: int = Field(8000, ge=1, le=65535)
+    allow_remote_http: bool = False
+
+    _split_ids = field_validator(
+        "allowed_collection_ids", "allowed_collection_prefixes", mode="before"
+    )(_split_csv)
+
+    @field_validator("server")
+    @classmethod
+    def _check_server(cls, v: str) -> str:
+        if not _SERVER_RE.fullmatch(v):
+            raise ValueError(
+                "must be a bare host name (optionally host:port), without scheme or path"
+            )
+        return v
+
+    @field_validator("base_path")
+    @classmethod
+    def _check_base_path(cls, v: str) -> str:
+        v = v.rstrip("/")
+        if not _BASE_PATH_RE.fullmatch(v) or ".." in v:
+            raise ValueError("must be an absolute URL path such as /AdminService")
+        return v
+
+    @model_validator(mode="after")
+    def _check_consistency(self) -> Settings:
+        if self.enable_destructive and not self.enable_write:
+            raise ValueError("SCCM_MCP_ENABLE_DESTRUCTIVE requires SCCM_MCP_ENABLE_WRITE=true")
+        if self.insecure_skip_tls_verify and self.ca_bundle is not None:
+            raise ValueError(
+                "SCCM_MCP_CA_BUNDLE and SCCM_MCP_INSECURE_SKIP_TLS_VERIFY are exclusive"
+            )
+        if self.ca_bundle is not None and not self.ca_bundle.is_file():
+            raise ValueError("SCCM_MCP_CA_BUNDLE does not point to an existing file")
+        if self.default_page_size > self.max_page_size:
+            raise ValueError("default_page_size must not exceed max_page_size")
+        if (self.username is None) != (self.password is None):
+            raise ValueError("SCCM_MCP_USERNAME and SCCM_MCP_PASSWORD must be set together")
+        loopback = self.http_host in {"127.0.0.1", "localhost", "::1"}
+        if self.transport == "streamable-http" and not self.allow_remote_http and not loopback:
+            raise ValueError(
+                "streamable-http has no built-in authentication; binding to a non-loopback "
+                "address requires SCCM_MCP_ALLOW_REMOTE_HTTP=true and a reverse proxy that "
+                "authenticates clients"
+            )
+        return self
+
+    @property
+    def base_url(self) -> str:
+        return f"https://{self.server}{self.base_path}"
+
+    @property
+    def secret_values(self) -> list[str]:
+        return [self.password.get_secret_value()] if self.password else []
+
+    @property
+    def tier_names(self) -> list[str]:
+        tiers = ["read"]
+        if self.enable_write:
+            tiers.append("write")
+        if self.enable_destructive:
+            tiers.append("destructive")
+        return tiers
+
+
+def load_settings(env_file: str | None = None) -> Settings:
+    """Load settings, converting pydantic errors into a readable ``ConfigError``."""
+    from pydantic import ValidationError
+
+    try:
+        return Settings(_env_file=env_file)
+    except ValidationError as exc:
+        lines = [
+            f"- {'.'.join(str(p) for p in e['loc']) or 'config'}: {e['msg']}" for e in exc.errors()
+        ]
+        raise ConfigError("Invalid configuration:\n" + "\n".join(lines)) from None

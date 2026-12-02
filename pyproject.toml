@@ -52,6 +52,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC"]
+ignore = ["E501"]  # formatter handles code; long help strings are fine
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106"]
@@ -64,6 +65,7 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = ["integration: needs a real ConfigMgr site (SCCM_MCP_INTEGRATION=1)"]
