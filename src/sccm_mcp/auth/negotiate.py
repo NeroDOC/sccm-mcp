@@ -16,7 +16,14 @@ from collections.abc import Generator
 import httpx
 import spnego
 
+from sccm_mcp.errors import AuthenticationError
+
 _MAX_LEGS = 4
+_NO_CREDENTIALS = (
+    "Could not build Negotiate (Kerberos/NTLM) credentials. Obtain a Kerberos ticket (kinit) or "
+    "set SCCM_MCP_USERNAME and SCCM_MCP_PASSWORD. On Linux/macOS, using an existing Kerberos "
+    "ticket requires pyspnego's 'kerberos' extra (system krb5 + gssapi libraries)."
+)
 
 
 def _challenge(response: httpx.Response) -> bytes | None:
@@ -40,14 +47,17 @@ class NegotiateAuth(httpx.Auth):
         return f"NegotiateAuth(username={self._username!r}, password={masked})"
 
     def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
-        ctx = spnego.client(
-            username=self._username,
-            password=self._password,
-            hostname=request.url.host,
-            service="HTTP",
-            protocol="negotiate",
-        )
-        out = ctx.step()
+        try:
+            ctx = spnego.client(
+                username=self._username,
+                password=self._password,
+                hostname=request.url.host,
+                service="HTTP",
+                protocol="negotiate",
+            )
+            out = ctx.step()
+        except Exception as exc:  # pyspnego raises its own hierarchy, not httpx errors
+            raise AuthenticationError(_NO_CREDENTIALS) from exc
         for _ in range(_MAX_LEGS):
             if out is None:
                 return
@@ -58,4 +68,7 @@ class NegotiateAuth(httpx.Auth):
             token = _challenge(response)
             if token is None:
                 return
-            out = ctx.step(token)
+            try:
+                out = ctx.step(token)
+            except Exception as exc:
+                raise AuthenticationError(_NO_CREDENTIALS) from exc

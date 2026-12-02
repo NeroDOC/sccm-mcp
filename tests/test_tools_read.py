@@ -136,3 +136,13 @@ async def test_long_strings_are_truncated(server: Any, api: respx.MockRouter) ->
     api.get("/wmi/SMS_Collection").respond(json={"value": [{**COLLECTION, "Comment": "x" * 5000}]})
     out = await call(server, "list_collections")
     assert len(out["items"][0]["comment"]) < 600
+
+
+async def test_tool_schemas_are_strict(server: Any, api: respx.MockRouter) -> None:
+    for tool in await server.list_tools():
+        assert tool.inputSchema["additionalProperties"] is False, tool.name
+    with pytest.raises(ToolError, match="evil"):
+        await call(server, "get_site_info", {"evil": "x"})
+    with pytest.raises(ToolError):
+        await call(server, "get_device", {"resource_id": "abc"})
+    assert not api.calls

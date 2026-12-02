@@ -32,8 +32,11 @@ allow-lists, rate limits, read-back verification and an append-only audit log ap
 - ConfigMgr site with the AdminService reachable over HTTPS (port 443) on the SMS Provider. Since
   version 2010 IIS is not required. See Microsoft Learn: *How to set up the administration service*.
 - A service account that is an **administrative user** in ConfigMgr (see permissions below).
-- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/). On Linux, Kerberos needs the system `krb5`
-  libraries and a valid ticket (`kinit`); on Windows SSPI uses the logon session.
+- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
+- Authentication: on **Windows** the logon session is used (SSPI). On **Linux/macOS**, using an
+  existing Kerberos ticket (`kinit`) requires `pyspnego`'s optional `kerberos` extra (system `krb5`
+  + `gssapi` libraries), which is not installed by default; without it set
+  `SCCM_MCP_USERNAME`/`SCCM_MCP_PASSWORD` (NTLM, best effort). macOS is unverified.
 
 ### Recommended roles / service accounts (one account per tier)
 | Tier | Account | ConfigMgr role | Notes |
@@ -113,6 +116,11 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 Behind `SCCM_MCP_ENABLE_UNVERIFIED=true` (**unverified** class/property names, from SDK
 documentation, not yet checked against a live `$metadata`): `get_collection_members`,
 `get_client_status`, `list_applications`, `list_deployments`, `get_primary_users`.
+
+## Testing against a real site
+`SCCM_MCP_INTEGRATION=1 uv run pytest tests/integration` runs read-only checks (set
+`SCCM_MCP_TEST_DEVICE_NAME`, `SCCM_MCP_TEST_COLLECTION_ID`; add `SCCM_MCP_ENABLE_UNVERIFIED=true`
+to probe the unverified tools). They are skipped by default and in CI.
 
 ## Troubleshooting
 | Symptom | Fix |

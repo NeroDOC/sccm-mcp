@@ -11,7 +11,7 @@ import respx
 from sccm_mcp.auth.negotiate import NegotiateAuth
 from sccm_mcp.client.read import ReadClient
 from sccm_mcp.client.write import WriteClient
-from sccm_mcp.errors import BadRequestError, TlsError
+from sccm_mcp.errors import AuthenticationError, BadRequestError, TlsError
 from tests.conftest import make_settings
 
 
@@ -91,3 +91,13 @@ def test_negotiate_stops_on_plain_401(monkeypatch: pytest.MonkeyPatch) -> None:
     next(flow)
     with pytest.raises(StopIteration):
         flow.send(httpx.Response(401, request=req))
+
+
+async def test_spnego_failure_becomes_friendly_auth_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(**_: Any) -> Any:
+        raise RuntimeError("no credential cache")
+
+    monkeypatch.setattr("sccm_mcp.auth.negotiate.spnego.client", broken)
+    s = make_settings(auth="negotiate")
+    with pytest.raises(AuthenticationError, match="kinit"):
+        await ReadClient.from_settings(s).get("wmi/SMS_Site")

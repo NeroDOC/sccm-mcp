@@ -48,5 +48,10 @@ Streamable HTTP has no built-in auth; non-loopback bind is refused unless explic
 ## D9 - Dependencies beyond the base stack
 `pyspnego` (auth), `pydantic-settings` (env config), `pytest-cov` (coverage), `hatchling` (build).
 
+## D11 - Strict tool schemas
+FastMCP silently drops unknown arguments by default. `server._forbid_unknown_arguments` sets
+`extra="forbid"` and `additionalProperties: false` on every registered tool (uses the SDK's private
+tool manager; covered by `test_tool_schemas_are_strict` so an SDK change fails loudly).
+
 ## D10 - MCP SDK
 Pinned `mcp>=1.2,<2` (uses `mcp.server.fastmcp.FastMCP`; the 2.x docs rename it).

@@ -99,7 +99,20 @@ def build_server(
     for tier in (Tier.READ, Tier.WRITE, Tier.DESTRUCTIVE):  # fixed order, only enabled ones
         if tier in active:
             regs[tier](mcp, ctx)
+    _forbid_unknown_arguments(mcp)
     return mcp
+
+
+def _forbid_unknown_arguments(mcp: FastMCP[Any]) -> None:
+    """Make tool schemas strict: unknown arguments are rejected instead of silently dropped.
+
+    Uses FastMCP's tool manager (private API; the SDK is pinned to <2 and a test guards this).
+    """
+    for tool in mcp._tool_manager.list_tools():
+        model = tool.fn_metadata.arg_model
+        model.model_config["extra"] = "forbid"
+        model.model_rebuild(force=True)
+        tool.parameters["additionalProperties"] = False
 
 
 def main(argv: list[str] | None = None) -> None:
