@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
+adheres to [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-02
+
+### Added
+- Read tier: `get_site_info`, `get_device`, `search_devices`, `get_device_collections`,
+  `list_collections`; plus `get_collection_members`, `get_client_status`, `list_applications`,
+  `list_deployments`, `get_primary_users` behind `SCCM_MCP_ENABLE_UNVERIFIED`.
+- Safety framework: capability tiers (disabled tiers register no tools), GET-only `ReadClient`,
+  `WriteClient` constructed only when the write tier is on, plan/confirmation-token lifecycle,
+  collection allow-lists, protected built-in collections, blast-radius, rate and concurrency
+  limits, JSON-lines audit log with redaction.
+- Strict OData query builder (allow-listed fields, validated values, capped `$top`).
+- Negotiate (Kerberos/NTLM) authentication via `pyspnego`; TLS verification on by default.
+- stdio transport; optional streamable-http bound to loopback by default.

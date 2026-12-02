@@ -1,3 +1,139 @@
 # sccm-mcp
 
-Work in progress.
+An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant **inspect** (and, in
+later releases, carefully **manage**) a Microsoft Configuration Manager (SCCM / ConfigMgr / MECM)
+site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-class design goal.
+
+> **Warning - production infrastructure.** The write and destructive tiers (not shipped in v0.1)
+> act on a production ConfigMgr site. Validate every write operation first in a test environment,
+> on a dedicated test collection with a couple of test devices. The default is **read-only**.
+
+## Capability tiers
+
+| Tier | Enabled by | Status |
+|---|---|---|
+| `read` | default | **v0.1** - queries, inventory, status |
+| `write` | `SCCM_MCP_ENABLE_WRITE=true` | framework ready, tools in v0.2 |
+| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, tools in v0.3 |
+
+Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
+are printed to stderr at startup. Every write/destructive operation is two-step: a *plan* (resolved
+targets, counts, short-lived single-use `confirmation_token` bound to that exact plan) and then an
+*apply* call with `confirm=true` + the token. Blast-radius limits, built-in-collection protection,
+allow-lists, rate limits, read-back verification and an append-only audit log apply. See
+[SECURITY.md](SECURITY.md).
+
+## Features (v0.1)
+- Read tools with `readOnlyHint`/`idempotentHint` annotations, bounded paging with truncation notices.
+- GET-only read client (structurally; proven by tests). TLS verification on, custom CA supported.
+- Strict OData builder (no injection), Kerberos/NTLM (Negotiate) auth, typed errors with actionable messages.
+
+## Prerequisites
+- ConfigMgr site with the AdminService reachable over HTTPS (port 443) on the SMS Provider. Since
+  version 2010 IIS is not required. See Microsoft Learn: *How to set up the administration service*.
+- A service account that is an **administrative user** in ConfigMgr (see permissions below).
+- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/). On Linux, Kerberos needs the system `krb5`
+  libraries and a valid ticket (`kinit`); on Windows SSPI uses the logon session.
+
+### Recommended roles / service accounts (one account per tier)
+| Tier | Account | ConfigMgr role | Notes |
+|---|---|---|---|
+| read | `svc-sccm-mcp-ro` | built-in **Read-only Analyst** | scope: only the security scopes/collections you want exposed |
+| write | `svc-sccm-mcp-op` | custom role copied from Read-only Analyst + only the Collection permissions the enabled write tools need (expected: *Modify Resource*, *Read Resource*, *Create*; *Notify Resource* for client actions) | **unverified** - confirm in the console (Collection object permissions) and scope to a test collection first |
+| destructive | `svc-sccm-mcp-adm` | narrow custom role (e.g. *Delete Resource*, *Deploy*, *Run Script* on specific collections) | **unverified**; only after write tier is validated |
+
+Microsoft documents *Run Script* (Collection) and *Approve* (SMS Scripts) permissions for scripts;
+the exact minimum permission names per write tool will be documented per release as they are verified.
+
+## Installation
+```bash
+uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp --version   # until published on PyPI
+# or from a checkout:
+uv sync && uv run sccm-mcp --version
+```
+
+## Configuration
+All via environment variables (`.env` is for local development only; see `.env.example`).
+
+| Variable | Default | Description |
+|---|---|---|
+| `SCCM_MCP_SERVER` | *(required)* | SMS Provider FQDN (optionally `:port`), no scheme |
+| `SCCM_MCP_BASE_PATH` | `/AdminService` | Override for CMG-style paths |
+| `SCCM_MCP_AUTH` | `negotiate` | `negotiate` (Kerberos/NTLM) or `none` (tests) |
+| `SCCM_MCP_USERNAME` / `_PASSWORD` | - | Explicit credentials; omit to use the ambient identity (recommended) |
+| `SCCM_MCP_CA_BUNDLE` | - | PEM with the CA that signed the SMS Provider certificate |
+| `SCCM_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Lab only; logs a loud warning |
+| `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write) |
+| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose read tools whose endpoint is not yet verified |
+| `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write operation |
+| `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
+| `SCCM_MCP_ALLOWED_COLLECTION_IDS` / `_PREFIXES` | - | Comma-separated allow-lists for modifiable collections |
+| `SCCM_MCP_WRITE_RATE_PER_MINUTE`, `_MAX_CONCURRENT_WRITES` | `30`, `2` | Write throttling |
+| `SCCM_MCP_AUDIT_LOG_PATH` | stderr | JSONL audit file |
+| `SCCM_MCP_DEFAULT_PAGE_SIZE` / `_MAX_PAGE_SIZE` | `50` / `200` | Output bounds |
+| `SCCM_MCP_TRANSPORT` | `stdio` | or `streamable-http` (loopback only unless `SCCM_MCP_ALLOW_REMOTE_HTTP=true`; no built-in auth) |
+
+### Claude Desktop (read-only setup)
+```json
+{
+  "mcpServers": {
+    "sccm": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/NeroDOC/sccm-mcp", "sccm-mcp"],
+      "env": {
+        "SCCM_MCP_SERVER": "sccm.example.com",
+        "SCCM_MCP_CA_BUNDLE": "/path/to/sms-provider-ca.pem"
+      }
+    }
+  }
+}
+```
+### Claude Code
+```bash
+claude mcp add sccm -e SCCM_MCP_SERVER=sccm.example.com -e SCCM_MCP_CA_BUNDLE=/path/ca.pem \
+  -- uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp
+```
+### Enabling the write tier safely (v0.2+)
+Use a **separate** server entry and a different service account, scope it, and audit it:
+add `SCCM_MCP_ENABLE_WRITE=true`, `SCCM_MCP_ALLOWED_COLLECTION_PREFIXES=Test - `,
+`SCCM_MCP_MAX_TARGETS=5`, `SCCM_MCP_AUDIT_LOG_PATH=/var/log/sccm-mcp/audit.jsonl`. Validate on a
+test collection before widening the scope.
+
+## Tool reference (v0.1)
+All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrusted data.
+
+| Tool | Verified route | Example prompt |
+|---|---|---|
+| `get_site_info` | `wmi/SMS_Site` | "Which ConfigMgr site and version am I connected to?" |
+| `get_device` | `wmi/SMS_R_System(<id>)` | "Show device PC-0001." |
+| `search_devices` | `wmi/SMS_R_System?$filter=startswith(Name,...)` | "Find devices starting with PC-01 that have a client." |
+| `get_device_collections` | `v1.0/Device(<id>)/ResourceCollectionMembership` | "Which collections is device 16777219 in?" |
+| `list_collections` | `wmi/SMS_Collection?$filter=...` | "List device collections whose name starts with Test." |
+
+Behind `SCCM_MCP_ENABLE_UNVERIFIED=true` (**unverified** class/property names, from SDK
+documentation, not yet checked against a live `$metadata`): `get_collection_members`,
+`get_client_status`, `list_applications`, `list_deployments`, `get_primary_users`.
+
+## Troubleshooting
+| Symptom | Fix |
+|---|---|
+| HTTP 401 | No valid Kerberos ticket / wrong credentials; account must be a ConfigMgr administrative user |
+| HTTP 403 | Role/scope/collection scope of the service account is too narrow |
+| HTTP 404 | Wrong class name (case-sensitive), object missing, or site version lacks it |
+| HTTP 400 on a query | A property name in `client/entities.py` differs on your site - report it with your `$metadata` entity list |
+| TLS error | Provide `SCCM_MCP_CA_BUNDLE` (the SMS Provider uses a self-signed cert by default) |
+| NTLM fails intermittently | NTLM needs a connection-bound handshake (best effort, unverified); use Kerberos |
+
+## Limitations
+- v0.1 has no write/destructive tools. CMG/Entra ID bearer-token auth is not implemented (the
+  Microsoft docs do not describe a bearer-token flow; unverified).
+- Property names/classes are not yet validated against a live site; see `docs/DECISIONS.md`.
+- Server-driven paging (`@odata.nextLink`) is not followed; results are bounded with `$top`/`$skip`.
+
+## Roadmap
+v0.2 write tier (direct-membership add/remove on allow-listed collections, collection creation,
+client actions) after endpoint verification; v0.3 destructive tier (deletions, deployments,
+pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
+
+## License
+MIT - see [LICENSE](LICENSE). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1,0 +1,52 @@
+# Decisions
+
+## D1 - Routes
+`wmi/<SMS_Class>` for most classes (covers 700+ classes; documented), `v1.0/Device...` only where
+Microsoft documents it (`ResourceCollectionMembership`, CMPivot). Source: Microsoft Learn
+*AdminService overview/usage*.
+
+## D2 - Verification status
+| Item | Status |
+|---|---|
+| `wmi/SMS_Site`, `wmi/SMS_R_System(<id>)`, `wmi/SMS_Collection?$filter=startswith(...)`, `v1.0/Device(<id>)/ResourceCollectionMembership?$expand=Collection&$select=Collection` | route verified (Learn usage page) |
+| Property names in `client/entities.py` | from SDK class docs, **not** checked against live `$metadata` |
+| `contains()` filter, `$top`, `$skip`, `@odata.nextLink` | standard OData; **unverified** on AdminService |
+| `SMS_FullCollectionMembership`, `SMS_CH_ClientSummary`, `SMS_ApplicationLatest`, `SMS_DeploymentSummary`, `SMS_UserMachineRelationship` | **unverified**, gated by `SCCM_MCP_ENABLE_UNVERIFIED` |
+| AddMembershipRule(s), SMS_ClientOperation.InitiateClientOperationEx, RunScript, maintenance mode, deployments, create collection, delete device, primary-user affinity writes | **unverified**, no tool shipped |
+| CMPivot `POST .../AdminService.RunCMPivot` + `GET ...CMPivotResult(OperationId=...)` | verified, but POST => not in the read tier (deferred) |
+| Entra bearer-token access via CMG | not documented; not implemented |
+| Permission names/bits (Modify Resource 128, Delete Resource 512, Read Resource 4096; Notify Resource, Run CMPivot) | bits from `SMS_ARoleOperation`; the last two only from a third-party source: **unverified** |
+
+## D3 - Tier assignment
+Read: GET-only. Write (reversible, scoped): direct membership add/remove, create collection under
+an allow-listed prefix, client actions, description/primary-user updates. Destructive: deletions,
+deployments, pre-approved script invocation by ID, approve/block. "Run arbitrary PowerShell" is
+out of scope. CMPivot executes code on clients via POST => write tier at the earliest.
+
+## D4 - Structural enforcement
+`ReadClient` exposes only `get`; its httpx client also rejects non-GET in a request hook.
+`WriteClient` is built only if the write tier is on. Disabled tiers' register functions are never
+called. Tests: `tests/test_tiers.py`.
+
+## D5 - Plan/token
+Token = `nonce.HMAC(key, nonce:plan_hash)`; the key is random per process, so tokens die on
+restart. `plan_hash` = SHA-256 of canonical JSON of tool + params + resolved targets. Apply rebuilds
+the plan and redeems against it: changed params *or* changed world => refusal. Single use, TTL 300 s,
+at most 256 outstanding.
+
+## D6 - Protected collections
+Built-in IDs start with `SMS`; also matched by well-known names and `IsBuiltIn` (unverified
+property). Prefix allow-lists never unlock a protected collection; only an explicit ID does.
+
+## D7 - Authentication
+Own ~40-line `httpx.Auth` on `pyspnego` (Negotiate). `httpx-ntlm` rejected (NTLM only, last release
+2023). Kerberos recommended; NTLM is best-effort (connection-bound handshake).
+
+## D8 - HTTP transport
+Streamable HTTP has no built-in auth; non-loopback bind is refused unless explicitly allowed.
+
+## D9 - Dependencies beyond the base stack
+`pyspnego` (auth), `pydantic-settings` (env config), `pytest-cov` (coverage), `hatchling` (build).
+
+## D10 - MCP SDK
+Pinned `mcp>=1.2,<2` (uses `mcp.server.fastmcp.FastMCP`; the 2.x docs rename it).
