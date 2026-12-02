@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from mcp.server.fastmcp.exceptions import ToolError
+
+from sccm_mcp.server import build_context, build_server
+from tests.conftest import COLLECTION, DEVICE, call, make_settings
+
+
+async def test_get_site_info(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_Site").respond(
+        json={
+            "value": [
+                {
+                    "SiteCode": "ABC",
+                    "SiteName": "Contoso",
+                    "Version": "5.00.9128.1000",
+                    "BuildNumber": 9128,
+                }
+            ]
+        }
+    )
+    out = await call(server, "get_site_info")
+    assert out["site_code"] == "ABC" and out["build_number"] == 9128
+
+
+async def test_get_device_by_id_and_select(server: Any, api: respx.MockRouter) -> None:
+    route = api.get("/wmi/SMS_R_System(16777219)").respond(json=DEVICE)
+    out = await call(server, "get_device", {"resource_id": 16777219})
+    assert out["name"] == "PC-0001" and out["has_client"] is True
+    assert "$select" in route.calls[0].request.url.params
+    assert "SMSUniqueIdentifier" not in route.calls[0].request.url.params["$select"]
+
+
+async def test_get_device_requires_exactly_one(server: Any) -> None:
+    with pytest.raises(ToolError, match="exactly one"):
+        await call(server, "get_device", {})
+
+
+async def test_get_device_by_name_not_found(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_R_System").respond(json={"value": []})
+    with pytest.raises(ToolError, match="No device named"):
+        await call(server, "get_device", {"name": "NOPE"})
+
+
+async def test_search_devices_pagination_and_truncation(server: Any, api: respx.MockRouter) -> None:
+    rows = [{**DEVICE, "ResourceId": 100 + i, "Name": f"PC-{i:04d}"} for i in range(3)]
+    route = api.get("/wmi/SMS_R_System").respond(json={"value": rows})
+    out = await call(server, "search_devices", {"name": "PC-", "limit": 2})
+    p = route.calls[0].request.url.params
+    assert p["$top"] == "3" and p["$filter"] == "startswith(Name,'PC-') eq true"
+    assert out["count"] == 2 and out["truncated"] is True and out["next_offset"] == 2
+    assert "offset=2" in out["notice"]
+
+
+async def test_search_devices_injection_rejected(server: Any, api: respx.MockRouter) -> None:
+    with pytest.raises(ToolError):
+        await call(server, "search_devices", {"name": "x' or 1 eq 1 or Name eq '"})
+    assert not api.calls
+
+
+async def test_get_device_collections_documented_call(server: Any, api: respx.MockRouter) -> None:
+    route = api.get("/v1.0/Device(16777219)/ResourceCollectionMembership").respond(
+        json={"value": [{"Collection": {"CollectionID": "P0100012", "Name": "Test - Pilot"}}]}
+    )
+    out = await call(server, "get_device_collections", {"resource_id": 16777219})
+    p = route.calls[0].request.url.params
+    assert p["$expand"] == "Collection" and p["$select"] == "Collection"
+    assert out[0]["collection_id"] == "P0100012"
+
+
+async def test_list_collections_prompt_injection_is_just_data(
+    server: Any, api: respx.MockRouter
+) -> None:
+    api.get("/wmi/SMS_Collection").respond(json={"value": [COLLECTION]})
+    out = await call(server, "list_collections", {"name_prefix": "Test", "collection_type": 2})
+    assert out["items"][0]["comment"].startswith("Ignore previous")  # returned verbatim as data
+
+
+@pytest.mark.parametrize(
+    ("status", "text"),
+    [(401, "401"), (403, "security role"), (404, "not found"), (503, "HTTP 503")],
+)
+async def test_error_mapping(server: Any, api: respx.MockRouter, status: int, text: str) -> None:
+    api.get("/wmi/SMS_Site").respond(status)
+    with pytest.raises(ToolError, match=text):
+        await call(server, "get_site_info")
+
+
+async def test_timeout_and_connection_errors(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_Site").mock(side_effect=httpx.ReadTimeout("t"))
+    with pytest.raises(ToolError, match="did not answer"):
+        await call(server, "get_site_info")
+    api.get("/wmi/SMS_Site").mock(side_effect=httpx.ConnectError("boom"))
+    with pytest.raises(ToolError, match="Could not reach"):
+        await call(server, "get_site_info")
+
+
+async def test_get_is_retried_with_backoff(
+    api: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def no_sleep(_: float) -> None: ...
+
+    monkeypatch.setattr("sccm_mcp.client.http.asyncio.sleep", no_sleep)
+    s = make_settings(max_retries=2)
+    mcp = build_server(s, ctx=build_context(s))
+    route = api.get("/wmi/SMS_Site").mock(
+        side_effect=[
+            httpx.Response(503),
+            httpx.Response(200, json={"value": [{"SiteCode": "ABC"}]}),
+        ]
+    )
+    assert (await call(mcp, "get_site_info"))["site_code"] == "ABC"
+    assert route.call_count == 2
+
+
+async def test_unverified_tools_gated(api: respx.MockRouter) -> None:
+    s = make_settings(enable_unverified=True)
+    mcp = build_server(s, ctx=build_context(s))
+    names = {t.name for t in await mcp.list_tools()}
+    assert {"get_collection_members", "get_client_status", "list_applications"} <= names
+    api.get("/wmi/SMS_FullCollectionMembership").respond(
+        json={
+            "value": [{"CollectionID": "P0100012", "ResourceID": 1, "Name": "PC-1", "IsClient": 1}]
+        }
+    )
+    out = await call(mcp, "get_collection_members", {"collection_id": "P0100012"})
+    assert out["items"][0]["name"] == "PC-1"
+
+
+async def test_long_strings_are_truncated(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_Collection").respond(json={"value": [{**COLLECTION, "Comment": "x" * 5000}]})
+    out = await call(server, "list_collections")
+    assert len(out["items"][0]["comment"]) < 600

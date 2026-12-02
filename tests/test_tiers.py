@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import contextlib
+from typing import Any
+
+import pytest
+import respx
+
+from sccm_mcp.client.read import ReadClient
+from sccm_mcp.client.write import WriteClient
+from sccm_mcp.errors import ReadOnlyViolation, TierDisabledError
+from sccm_mcp.safety.tiers import Tier
+from sccm_mcp.server import build_context, build_server
+from tests.conftest import DEVICE, call, make_settings
+
+READ_TOOLS = {
+    "get_site_info",
+    "get_device",
+    "search_devices",
+    "get_device_collections",
+    "list_collections",
+}
+
+
+def fake_registrar(tool_name: str) -> Any:
+    def reg(mcp: Any, ctx: Any) -> None:
+        async def fn() -> str:
+            return "ok"
+
+        fn.__name__ = tool_name
+        mcp.tool(name=tool_name)(fn)
+
+    return reg
+
+
+REGS = {
+    Tier.READ: fake_registrar("r"),
+    Tier.WRITE: fake_registrar("w"),
+    Tier.DESTRUCTIVE: fake_registrar("d"),
+}
+
+
+async def names(**kw: Any) -> set[str]:
+    s = make_settings(**kw)
+    return {
+        t.name for t in await build_server(s, ctx=build_context(s), registrars=REGS).list_tools()
+    }
+
+
+async def test_disabled_tiers_are_not_registered() -> None:
+    assert await names() == {"r"}
+    assert await names(enable_write=True) == {"r", "w"}
+    assert await names(enable_write=True, enable_destructive=True) == {"r", "w", "d"}
+
+
+async def test_default_server_lists_only_read_only_annotated_tools() -> None:
+    s = make_settings()
+    tools = await build_server(s, ctx=build_context(s)).list_tools()
+    assert {t.name for t in tools} == READ_TOOLS
+    for t in tools:
+        assert t.title and t.annotations is not None
+        assert t.annotations.readOnlyHint is True and t.annotations.destructiveHint is False
+        assert t.annotations.idempotentHint is True
+
+
+def test_write_client_absent_unless_enabled() -> None:
+    assert build_context(make_settings()).write_client is None
+    assert build_context(make_settings(enable_write=True)).write_client is not None
+    with pytest.raises(TierDisabledError):
+        WriteClient.from_settings(make_settings())
+
+
+def test_read_client_has_no_write_methods() -> None:
+    for attr in ("post", "put", "patch", "delete", "request", "send"):
+        assert not hasattr(ReadClient, attr)
+
+
+async def test_no_non_get_request_with_tiers_disabled(api: respx.MockRouter) -> None:
+    s = make_settings()
+    ctx = build_context(s)
+    mcp = build_server(s, ctx=ctx)
+    api.route().respond(json={"value": [DEVICE]})
+    calls: list[tuple[str, dict[str, Any]]] = [
+        ("get_site_info", {}),
+        ("get_device", {"resource_id": 1}),
+        ("search_devices", {"name": "PC"}),
+        ("get_device_collections", {"resource_id": 1}),
+        ("list_collections", {}),
+    ]
+    for name, args in calls:
+        with contextlib.suppress(Exception):  # response-shape errors are irrelevant here
+            await call(mcp, name, args)
+    assert api.calls and all(c.request.method == "GET" for c in api.calls)
+    # Even bypassing the public API, the transport guard refuses anything but GET.
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        with pytest.raises(ReadOnlyViolation):
+            await ctx.read_client._core.request(method, "wmi/SMS_Collection")
+        with pytest.raises(ReadOnlyViolation):
+            await ctx.read_client._core._client.request(method, "wmi/SMS_Collection")
+    assert all(c.request.method == "GET" for c in api.calls)
