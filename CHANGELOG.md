@@ -16,4 +16,6 @@ adheres to [Semantic Versioning](https://semver.org/).
   limits, JSON-lines audit log with redaction.
 - Strict OData query builder (allow-listed fields, validated values, capped `$top`).
 - Negotiate (Kerberos/NTLM) authentication via `pyspnego`; TLS verification on by default.
+- Optional `kerberos` extra (`pip install "sccm-mcp[kerberos]"`) for ticket-based Kerberos on
+  Linux/macOS; CI runs on Ubuntu and macOS with the extra.
 - stdio transport; optional streamable-http bound to loopback by default.

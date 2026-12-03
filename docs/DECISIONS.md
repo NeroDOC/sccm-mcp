@@ -48,6 +48,12 @@ Streamable HTTP has no built-in auth; non-loopback bind is refused unless explic
 ## D9 - Dependencies beyond the base stack
 `pyspnego` (auth), `pydantic-settings` (env config), `pytest-cov` (coverage), `hatchling` (build).
 
+## D12 - Unix support
+Core install is pure Python and works everywhere. Ticket-based Kerberos on Unix is the optional
+`kerberos` extra (`pyspnego[kerberos]` -> `gssapi`, `krb5`), which compiles against system krb5.
+Building the extra was verified on macOS; Linux is covered by CI (`kerberos` job). A live KDC
+handshake against a real SMS Provider remains unverified.
+
 ## D11 - Strict tool schemas
 FastMCP silently drops unknown arguments by default. `server._forbid_unknown_arguments` sets
 `extra="forbid"` and `additionalProperties: false` on every registered tool (uses the SDK's private

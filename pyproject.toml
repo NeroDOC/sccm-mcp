@@ -28,6 +28,10 @@ dependencies = [
   "pyspnego>=0.11,<1",
 ]
 
+[project.optional-dependencies]
+# Kerberos with an existing ticket (kinit) on Linux/macOS. Needs system krb5 headers to build.
+kerberos = ["pyspnego[kerberos]>=0.11,<1"]
+
 [project.scripts]
 sccm-mcp = "sccm_mcp.server:main"
 

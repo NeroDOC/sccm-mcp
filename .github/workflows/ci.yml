@@ -26,3 +26,21 @@ jobs:
       - name: Coverage summary
         if: matrix.python == '3.12'
         run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+  unix:
+    # Core tests on macOS, and the Kerberos extra must build on both Unix flavours.
+    name: unix (${{ matrix.os }}, kerberos extra)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: System Kerberos headers (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gcc libkrb5-dev
+      - run: uv sync --frozen --extra kerberos --python 3.12
+      - run: uv run python -c "import gssapi, krb5, spnego; print('kerberos extra OK')"
+      - run: uv run pytest -q

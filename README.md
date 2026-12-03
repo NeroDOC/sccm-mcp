@@ -33,10 +33,26 @@ allow-lists, rate limits, read-back verification and an append-only audit log ap
   version 2010 IIS is not required. See Microsoft Learn: *How to set up the administration service*.
 - A service account that is an **administrative user** in ConfigMgr (see permissions below).
 - Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
-- Authentication: on **Windows** the logon session is used (SSPI). On **Linux/macOS**, using an
-  existing Kerberos ticket (`kinit`) requires `pyspnego`'s optional `kerberos` extra (system `krb5`
-  + `gssapi` libraries), which is not installed by default; without it set
-  `SCCM_MCP_USERNAME`/`SCCM_MCP_PASSWORD` (NTLM, best effort). macOS is unverified.
+- Authentication: on **Windows** the logon session is used (SSPI).
+
+### Linux / macOS (Kerberos, recommended)
+The server runs on Linux and macOS (tested in CI on both). To authenticate with a Kerberos ticket
+install the `kerberos` extra, which builds against the system Kerberos libraries:
+
+| OS | System packages | 
+|---|---|
+| Debian/Ubuntu | `sudo apt install gcc python3-dev libkrb5-dev krb5-user` |
+| RHEL/Fedora | `sudo dnf install gcc python3-devel krb5-devel krb5-workstation` |
+| macOS | none (uses the built-in Kerberos; `brew install krb5` only if the build cannot find it) |
+
+```bash
+kinit svc-sccm-mcp-ro@EXAMPLE.COM          # obtain a ticket; the server uses it automatically
+uvx --from "sccm-mcp[kerberos] @ git+https://github.com/NeroDOC/sccm-mcp" sccm-mcp
+```
+`SCCM_MCP_SERVER` must be the SMS Provider **FQDN** (the SPN is `HTTP/<fqdn>`), and `/etc/krb5.conf`
+must know your realm. Without the extra, set `SCCM_MCP_USERNAME`/`SCCM_MCP_PASSWORD` instead
+(NTLM, best effort, unverified). For unattended use, a keytab with `k5start`/`kinit -kt` keeps the
+ticket fresh.
 
 ### Recommended roles / service accounts (one account per tier)
 | Tier | Account | ConfigMgr role | Notes |
