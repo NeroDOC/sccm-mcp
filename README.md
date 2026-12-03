@@ -134,6 +134,8 @@ documentation, not yet checked against a live `$metadata`): `get_collection_memb
 `get_client_status`, `list_applications`, `list_deployments`, `get_primary_users`.
 
 ## Testing against a real site
+Full checklist: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
 `SCCM_MCP_INTEGRATION=1 uv run pytest tests/integration` runs read-only checks (set
 `SCCM_MCP_TEST_DEVICE_NAME`, `SCCM_MCP_TEST_COLLECTION_ID`; add `SCCM_MCP_ENABLE_UNVERIFIED=true`
 to probe the unverified tools). They are skipped by default and in CI.
