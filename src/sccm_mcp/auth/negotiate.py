@@ -11,6 +11,7 @@ Kerberos ticket cache on Linux/macOS).
 from __future__ import annotations
 
 import base64
+import logging
 from collections.abc import Generator
 
 import httpx
@@ -18,6 +19,7 @@ import spnego
 
 from sccm_mcp.errors import AuthenticationError
 
+log = logging.getLogger("sccm_mcp.auth")
 _MAX_LEGS = 4
 _NO_CREDENTIALS = (
     "Could not build Negotiate (Kerberos/NTLM) credentials. Obtain a Kerberos ticket (kinit) or "
@@ -58,11 +60,24 @@ class NegotiateAuth(httpx.Auth):
             out = ctx.step()
         except Exception as exc:  # pyspnego raises its own hierarchy, not httpx errors
             raise AuthenticationError(_NO_CREDENTIALS) from exc
-        for _ in range(_MAX_LEGS):
+        for leg in range(_MAX_LEGS):
             if out is None:
                 return
             request.headers["Authorization"] = "Negotiate " + base64.b64encode(out).decode("ascii")
+            # Debug only: which mechanism the token carries and what the server answered (no secrets).
+            log.debug(
+                "Negotiate leg %d: %s token, user=%r",
+                leg + 1,
+                "NTLM" if b"NTLMSSP" in out else "Kerberos/SPNEGO",
+                self._username,
+            )
             response = yield request
+            log.debug(
+                "Negotiate leg %d: HTTP %d, www-authenticate=%s",
+                leg + 1,
+                response.status_code,
+                [v.split(" ")[0] for v in response.headers.get_list("www-authenticate")],
+            )
             if response.status_code != 401:
                 return
             token = _challenge(response)
