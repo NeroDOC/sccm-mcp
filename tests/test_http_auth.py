@@ -101,3 +101,12 @@ async def test_spnego_failure_becomes_friendly_auth_error(monkeypatch: pytest.Mo
     s = make_settings(auth="negotiate")
     with pytest.raises(AuthenticationError, match="kinit"):
         await ReadClient.from_settings(s).get("wmi/SMS_Site")
+
+
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+def test_ca_bundle_builds_client_without_deprecation(tmp_path: Any) -> None:
+    import certifi
+
+    ca = tmp_path / "ca.pem"
+    ca.write_bytes(open(certifi.where(), "rb").read())  # noqa: SIM115
+    ReadClient.from_settings(make_settings(ca_bundle=ca))

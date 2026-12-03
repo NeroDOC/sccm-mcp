@@ -29,7 +29,7 @@ _MAX_BODY_ECHO = 200
 
 
 def build_httpx_client(settings: Settings, *, get_only: bool) -> httpx.AsyncClient:
-    verify: bool | str = True
+    verify: bool | ssl.SSLContext = True
     if settings.insecure_skip_tls_verify:
         log.warning(
             "TLS certificate verification is DISABLED (SCCM_MCP_INSECURE_SKIP_TLS_VERIFY). "
@@ -37,7 +37,9 @@ def build_httpx_client(settings: Settings, *, get_only: bool) -> httpx.AsyncClie
         )
         verify = False
     elif settings.ca_bundle is not None:
-        verify = str(settings.ca_bundle)
+        verify = ssl.create_default_context(
+            cafile=str(settings.ca_bundle)
+        )  # str form is deprecated
 
     hooks: dict[str, list[Any]] = {}
     if get_only:
