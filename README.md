@@ -126,6 +126,7 @@ Python's TLS stack will not accept an intermediate as a trust anchor, so fetch t
 
 ```bash
 HOST=sccm.corp.example.com
+cd "$(mktemp -d)"   # work outside the repository
 
 # 1. Save what the server sends (chain-1.pem = server cert, chain-2.pem = issuing CA, ...)
 openssl s_client -showcerts -servername "$HOST" -connect "$HOST:443" </dev/null 2>/dev/null \
@@ -146,6 +147,12 @@ openssl x509 -in root-ca.pem -noout -subject -issuer -fingerprint -sha256
 openssl s_client -CAfile root-ca.pem -verify_return_error -servername "$HOST" \
   -connect "$HOST:443" </dev/null 2>&1 | grep "Verify return code"
 ```
+
+If the server sends only its own certificate (no `chain-2.pem`) or `CA Issuers` is an `ldap://` URL
+(Active Directory Certificate Services), `curl` cannot fetch it. Download the CA certificate from the
+CA's web enrollment page (`http://<ca-host>/certsrv/` -> "Download a CA certificate", Base64), run
+`certutil -ca.cert root-ca.cer` on a domain-joined Windows host, or export it from the Windows
+certificate store (below). Then continue with steps 4 and 5; the result is already PEM when Base64.
 
 If `chain-1.pem` is already self-signed (subject equals issuer), it is the certificate to trust; use
 it as `root-ca.pem`. Several PEM blocks may be concatenated in one file. A Windows admin can also
