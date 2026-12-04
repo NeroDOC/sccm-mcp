@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import sys
@@ -35,12 +36,24 @@ class AuditLog:
         self._path = path
         self._secrets = secrets or []
         self._lock = threading.Lock()
+        self._bound: dict[str, Any] = {}
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
 
+    def bind(self, **fields: Any) -> AuditLog:
+        """A view writing to the same sink (and lock) with extra fields on every entry."""
+        view = copy.copy(self)
+        view._bound = {**self._bound, **fields}
+        return view
+
     def record(self, event: str, **fields: Any) -> dict[str, Any]:
         entry = redact(
-            {"ts": datetime.now(UTC).isoformat(timespec="milliseconds"), "event": event, **fields},
+            {
+                "ts": datetime.now(UTC).isoformat(timespec="milliseconds"),
+                "event": event,
+                **self._bound,
+                **fields,
+            },
             self._secrets,
         )
         line = json.dumps(entry, sort_keys=True, default=str, ensure_ascii=False)

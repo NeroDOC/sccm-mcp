@@ -4,9 +4,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.1.1] - 2026-12-04
+## [0.2.0] - 2026-12-04
 
 ### Added
+- Multi-site (multi-domain) support: `SCCM_MCP_CONFIG` points at a TOML file of site profiles
+  (`server`, `username`, `ca_bundle`, ...). Passwords come only from
+  `SCCM_MCP_SITE_<NAME>_PASSWORD` and are never inherited between sites. All tools accept `site`;
+  new `list_sites` tool; audit entries carry the site name. Single-site setups are unchanged.
 - Negotiate authentication now sends TLS channel bindings (`tls-server-end-point`, RFC 5929), so
   SMS Providers that enforce Extended Protection for Authentication accept Kerberos/NTLM; an
   unauthenticated probe request is sent first to read the server certificate. `cryptography`

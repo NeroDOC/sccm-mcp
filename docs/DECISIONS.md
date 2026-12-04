@@ -62,3 +62,11 @@ tool manager; covered by `test_tool_schemas_are_strict` so an SDK change fails l
 
 ## D10 - MCP SDK
 Pinned `mcp>=1.2,<2` (uses `mcp.server.fastmcp.FastMCP`; the 2.x docs rename it).
+
+## D12 - Multiple sites
+Sites are TOML profiles (`SCCM_MCP_CONFIG`); one `AppContext` per site, each with its own clients,
+`PlanService` (so tokens are site-bound by construction), `Policy` and rate limits, sharing one
+audit sink that tags entries with `site` and redacts every site's secrets. Credentials are never
+inherited across sites and never read from the file (`SCCM_MCP_SITE_<NAME>_PASSWORD`). Tiers and
+limits are global; per-site tier overrides are deliberately not offered until the write tier ships.
+Tools take an optional `site`, required when more than one site is configured.

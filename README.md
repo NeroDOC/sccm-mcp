@@ -13,7 +13,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 | Tier | Enabled by | Status |
 |---|---|---|
 | `read` | default | **v0.1** - queries, inventory, status |
-| `write` | `SCCM_MCP_ENABLE_WRITE=true` | framework ready, tools in v0.2 |
+| `write` | `SCCM_MCP_ENABLE_WRITE=true` | framework ready, tools in v0.3 |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, tools in v0.3 |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
@@ -76,7 +76,8 @@ All via environment variables (`.env` is for local development only; see `.env.e
 
 | Variable | Default | Description |
 |---|---|---|
-| `SCCM_MCP_SERVER` | *(required)* | SMS Provider FQDN (optionally `:port`), no scheme |
+| `SCCM_MCP_SERVER` | *(one of server/config)* | SMS Provider FQDN (optionally `:port`), no scheme |
+| `SCCM_MCP_CONFIG` | - | TOML file with several site profiles ([multi-site](#multiple-sites-domains)); exclusive with `SCCM_MCP_SERVER` |
 | `SCCM_MCP_BASE_PATH` | `/AdminService` | Override for CMG-style paths |
 | `SCCM_MCP_AUTH` | `negotiate` | `negotiate` (Kerberos/NTLM) or `none` (tests) |
 | `SCCM_MCP_USERNAME` / `_PASSWORD` | - | Explicit credentials; omit to use the ambient identity (recommended) |
@@ -112,17 +113,46 @@ All via environment variables (`.env` is for local development only; see `.env.e
 claude mcp add sccm -e SCCM_MCP_SERVER=sccm.example.com -e SCCM_MCP_CA_BUNDLE=/path/ca.pem \
   -- uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp
 ```
-### Enabling the write tier safely (v0.2+)
+### Enabling the write tier safely (v0.3+)
 Use a **separate** server entry and a different service account, scope it, and audit it:
 add `SCCM_MCP_ENABLE_WRITE=true`, `SCCM_MCP_ALLOWED_COLLECTION_PREFIXES=Test - `,
 `SCCM_MCP_MAX_TARGETS=5`, `SCCM_MCP_AUDIT_LOG_PATH=/var/log/sccm-mcp/audit.jsonl`. Validate on a
 test collection before widening the scope.
+
+## Multiple sites (domains)
+One server can talk to several ConfigMgr sites, each with its own host, domain credentials and CA.
+Point `SCCM_MCP_CONFIG` at a TOML file instead of setting `SCCM_MCP_SERVER`:
+
+```toml
+[sites.prod]
+server = "sccm.corp.example.com"
+username = "svc-ro@CORP.EXAMPLE.COM"
+ca_bundle = "/etc/ssl/corp-root-ca.pem"
+
+[sites.lab]
+server = "sccm.lab.example.org"
+auth = "none"
+```
+
+- Allowed keys per site: `server`, `base_path`, `auth`, `username`, `ca_bundle`,
+  `insecure_skip_tls_verify`, `timeout_seconds`, `max_retries`. Anything else is rejected.
+- **Passwords never live in the file.** Set `SCCM_MCP_SITE_<NAME>_PASSWORD` (name upper-cased, `-`
+  becomes `_`), e.g. `SCCM_MCP_SITE_PROD_PASSWORD`. A site never inherits the global
+  `SCCM_MCP_USERNAME`/`_PASSWORD`/`_CA_BUNDLE`, so one domain's credentials cannot reach another
+  domain's server. Without credentials a site uses the ambient Kerberos ticket (`kinit` for the
+  matching realm).
+- Tiers, limits and logging stay global. Each site has its own plan/token service, so a
+  confirmation token issued for one site cannot be redeemed for another. Audit entries carry the
+  `site` name.
+- Every tool takes `site` (a profile name). It may be omitted only when exactly one site is
+  configured; `list_sites` shows the names.
 
 ## Tool reference (v0.1)
 All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrusted data.
 
 | Tool | Verified route | Example prompt |
 |---|---|---|
+| `list_sites` | - (local) | "Which sites can you query?" |
 | `get_site_info` | `wmi/SMS_Site` | "Which ConfigMgr site and version am I connected to?" |
 | `get_device` | `wmi/SMS_R_System(<id>)` | "Show device PC-0001." |
 | `search_devices` | `wmi/SMS_R_System?$filter=startswith(Name,...)` | "Find devices starting with PC-01 that have a client." |
@@ -161,8 +191,8 @@ to probe `get_primary_users`). They are skipped by default and in CI.
 - Server-driven paging (`@odata.nextLink`) is not followed; results are bounded with `$top`/`$skip`.
 
 ## Roadmap
-v0.2 write tier (direct-membership add/remove on allow-listed collections, collection creation,
-client actions) after endpoint verification; v0.3 destructive tier (deletions, deployments,
+v0.3 write tier (direct-membership add/remove on allow-listed collections, collection creation,
+client actions) after endpoint verification; v0.4 destructive tier (deletions, deployments,
 pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
 
 ## License

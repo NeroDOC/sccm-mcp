@@ -74,6 +74,11 @@ class SiteInfo(_Model):
     build_number: int | None = Field(None, validation_alias="BuildNumber")
 
 
+class SiteRef(BaseModel):
+    name: str
+    server: str
+
+
 class Device(_Model):
     resource_id: int = Field(validation_alias="ResourceId")
     name: Str = Field(None, validation_alias="Name")

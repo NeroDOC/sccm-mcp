@@ -25,7 +25,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SCCM_MCP_", extra="ignore", frozen=True)
 
     # --- connection ---
-    server: str = Field(description="SMS Provider FQDN, e.g. sccm.example.com (optional :port).")
+    server: str | None = Field(
+        None, description="SMS Provider FQDN, e.g. sccm.example.com (optional :port)."
+    )
+    config: Path | None = Field(
+        None, description="TOML file with several site profiles (multi-site); see README."
+    )
     base_path: str = "/AdminService"
     auth: Literal["negotiate", "none"] = "negotiate"
     username: str | None = None
@@ -68,8 +73,8 @@ class Settings(BaseSettings):
 
     @field_validator("server")
     @classmethod
-    def _check_server(cls, v: str) -> str:
-        if not _SERVER_RE.fullmatch(v):
+    def _check_server(cls, v: str | None) -> str | None:
+        if v is not None and not _SERVER_RE.fullmatch(v):
             raise ValueError(
                 "must be a bare host name (optionally host:port), without scheme or path"
             )
@@ -85,6 +90,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Settings:
+        if (self.server is None) == (self.config is None):
+            raise ValueError("set exactly one of SCCM_MCP_SERVER (one site) or SCCM_MCP_CONFIG")
         if self.enable_destructive and not self.enable_write:
             raise ValueError("SCCM_MCP_ENABLE_DESTRUCTIVE requires SCCM_MCP_ENABLE_WRITE=true")
         if self.insecure_skip_tls_verify and self.ca_bundle is not None:
@@ -108,6 +115,8 @@ class Settings(BaseSettings):
 
     @property
     def base_url(self) -> str:
+        if self.server is None:
+            raise ConfigError("No SCCM_MCP_SERVER: this is a multi-site configuration.")
         return f"https://{self.server}{self.base_path}"
 
     @property

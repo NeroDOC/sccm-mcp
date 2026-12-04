@@ -23,6 +23,7 @@ READ_TOOLS = {
     "get_client_status",
     "list_applications",
     "list_deployments",
+    "list_sites",
 }
 
 

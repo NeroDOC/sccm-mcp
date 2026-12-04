@@ -75,5 +75,6 @@ def test_http_transport_non_loopback_refused() -> None:
 
 def test_load_settings_friendly_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SCCM_MCP_SERVER", raising=False)
-    with pytest.raises(ConfigError, match="server"):
+    monkeypatch.delenv("SCCM_MCP_CONFIG", raising=False)
+    with pytest.raises(ConfigError, match="SCCM_MCP_SERVER"):
         load_settings()

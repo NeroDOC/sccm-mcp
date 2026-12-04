@@ -38,14 +38,19 @@ Use a dedicated test collection and 1-2 test devices.
 - [ ] `get_primary_users` (only with `SCCM_MCP_ENABLE_UNVERIFIED=true`; needs a device that has a primary user) - `SMS_UserMachineRelationship`
 Record per tool: works / 404 (class name) / 400 (property name).
 
+## E2. Multiple sites (only with `SCCM_MCP_CONFIG`)
+- [ ] `list_sites` shows every profile; `get_site_info` with each `site` returns that site's code.
+- [ ] Without `site` the call is refused and names the configured sites.
+- [ ] A site without its `SCCM_MCP_SITE_<NAME>_PASSWORD` does not fall back to another site's credentials.
+
 ## F. Safety properties (no site needed, quick sanity)
-- [ ] MCP Inspector lists exactly the 9 default tools (no `get_primary_users`), all `readOnlyHint=true`.
+- [ ] MCP Inspector lists exactly the 10 default tools (`list_sites` included, no `get_primary_users`), all `readOnlyHint=true`.
 - [ ] Unknown argument (e.g. `{"evil":1}`) is rejected.
 - [ ] A name containing a quote (`x' or 1 eq 1`) is rejected before any request is sent.
 - [ ] With `SCCM_MCP_ENABLE_WRITE=true` the server logs a warning (v0.1 still registers no write tools).
 - [ ] `SCCM_MCP_ENABLE_DESTRUCTIVE=true` alone fails to start (requires write).
 
-## G. Evidence to send back (to unlock v0.2)
+## G. Evidence to send back (to unlock v0.3)
 - [ ] Names-only `$metadata` dumps (`wmi` and `v1.0`), see README "Testing against a real site".
 - [ ] Pass/fail list from sections D-E with any HTTP status and entity/field names.
 - [ ] ConfigMgr version and OS of the machine running the server.

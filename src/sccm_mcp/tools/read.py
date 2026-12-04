@@ -17,6 +17,7 @@ from sccm_mcp.models import (
     Page,
     PrimaryUser,
     SiteInfo,
+    SiteRef,
 )
 from sccm_mcp.tools.common import (
     READ_ONLY,
@@ -25,26 +26,33 @@ from sccm_mcp.tools.common import (
     NameFragment,
     Offset,
     ResourceId,
+    Site,
     register_tool,
 )
 
 
 def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
-    r = ctx.reader
+    @register_tool(mcp, ctx, name="list_sites", title="List sites", annotations=READ_ONLY)
+    async def list_sites() -> list[SiteRef]:
+        """List the configured ConfigMgr sites (profiles). Pass a name as `site` to other tools."""
+        pool = ctx.sites or {ctx.name: ctx}
+        return [SiteRef(name=n, server=c.settings.server or "") for n, c in pool.items()]
 
     @register_tool(
         mcp, ctx, name="get_site_info", title="Get site information", annotations=READ_ONLY
     )
-    async def get_site_info() -> SiteInfo:
+    async def get_site_info(site: Site = None) -> SiteInfo:
         """Return site code, name, version and build of the connected ConfigMgr site."""
-        return await r.get_site_info()
+        return await ctx.site(site).reader.get_site_info()
 
     @register_tool(mcp, ctx, name="get_device", title="Get device", annotations=READ_ONLY)
     async def get_device(
-        resource_id: ResourceId | None = None, name: NameFragment | None = None
+        resource_id: ResourceId | None = None,
+        name: NameFragment | None = None,
+        site: Site = None,
     ) -> Device:
         """Get one device by exact ResourceID or exact name (provide exactly one)."""
-        return await r.get_device(resource_id=resource_id, name=name)
+        return await ctx.site(site).reader.get_device(resource_id=resource_id, name=name)
 
     @register_tool(mcp, ctx, name="search_devices", title="Search devices", annotations=READ_ONLY)
     async def search_devices(
@@ -53,9 +61,10 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         client_only: bool = False,
         limit: Limit = None,
         offset: Offset = 0,
+        site: Site = None,
     ) -> Page[Device]:
         """Search devices by name (prefix match by default; 'contains' is unverified). Paginated."""
-        return await r.search_devices(
+        return await ctx.site(site).reader.search_devices(
             name, match=match, client_only=client_only, limit=limit, offset=offset
         )
 
@@ -66,9 +75,11 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         title="Get device collections",
         annotations=READ_ONLY,
     )
-    async def get_device_collections(resource_id: ResourceId) -> list[Collection]:
+    async def get_device_collections(
+        resource_id: ResourceId, site: Site = None
+    ) -> list[Collection]:
         """List the collections a device is a member of."""
-        return await r.get_device_collections(resource_id)
+        return await ctx.site(site).reader.get_device_collections(resource_id)
 
     @register_tool(
         mcp, ctx, name="list_collections", title="List collections", annotations=READ_ONLY
@@ -78,9 +89,10 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         collection_type: Literal[1, 2] | None = None,
         limit: Limit = None,
         offset: Offset = 0,
+        site: Site = None,
     ) -> Page[Collection]:
         """List collections, optionally by name prefix and type (1=user, 2=device). Paginated."""
-        return await r.list_collections(
+        return await ctx.site(site).reader.list_collections(
             name_prefix=name_prefix, collection_type=collection_type, limit=limit, offset=offset
         )
 
@@ -93,10 +105,15 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         annotations=READ_ONLY,
     )
     async def get_collection_members(
-        collection_id: CollectionId, limit: Limit = None, offset: Offset = 0
+        collection_id: CollectionId,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
     ) -> Page[CollectionMember]:
         """List members of a collection. Paginated."""
-        return await r.get_collection_members(collection_id, limit=limit, offset=offset)
+        return await ctx.site(site).reader.get_collection_members(
+            collection_id, limit=limit, offset=offset
+        )
 
     @register_tool(
         mcp,
@@ -105,9 +122,9 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         title="Get client status",
         annotations=READ_ONLY,
     )
-    async def get_client_status(resource_id: ResourceId) -> ClientStatus:
+    async def get_client_status(resource_id: ResourceId, site: Site = None) -> ClientStatus:
         """Client health: active status, last active, policy request, DDR, HW/SW scan, version."""
-        return await r.get_client_status(resource_id)
+        return await ctx.site(site).reader.get_client_status(resource_id)
 
     @register_tool(
         mcp,
@@ -117,10 +134,15 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         annotations=READ_ONLY,
     )
     async def list_applications(
-        name_contains: NameFragment | None = None, limit: Limit = None, offset: Offset = 0
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
     ) -> Page[Application]:
         """List applications (latest revision), optionally filtered by name. Paginated."""
-        return await r.list_applications(name_contains=name_contains, limit=limit, offset=offset)
+        return await ctx.site(site).reader.list_applications(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
 
     @register_tool(
         mcp,
@@ -130,10 +152,15 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         annotations=READ_ONLY,
     )
     async def list_deployments(
-        collection_id: CollectionId | None = None, limit: Limit = None, offset: Offset = 0
+        collection_id: CollectionId | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
     ) -> Page[Deployment]:
         """List deployment summaries, optionally for one collection. Paginated."""
-        return await r.list_deployments(collection_id=collection_id, limit=limit, offset=offset)
+        return await ctx.site(site).reader.list_deployments(
+            collection_id=collection_id, limit=limit, offset=offset
+        )
 
     # Unverified: the query is accepted, but the test site has no user-device affinity rows, so
     # the property mapping was never seen on real data. Registered only with ENABLE_UNVERIFIED.
@@ -145,6 +172,6 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         annotations=READ_ONLY,
         verified=False,
     )
-    async def get_primary_users(resource_id: ResourceId) -> list[PrimaryUser]:
+    async def get_primary_users(resource_id: ResourceId, site: Site = None) -> list[PrimaryUser]:
         """List the active primary users (user-device affinity) of a device."""
-        return await r.get_primary_users(resource_id)
+        return await ctx.site(site).reader.get_primary_users(resource_id)

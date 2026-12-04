@@ -35,6 +35,13 @@ NameFragment = Annotated[
         description="Letters, digits, space, _ . - @",
     ),
 ]
+Site = Annotated[
+    str | None,
+    Field(
+        pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$",
+        description="Site profile name (see list_sites). Required when several sites are configured.",
+    ),
+]
 Limit = Annotated[int | None, Field(ge=1, le=200, description="Page size (server caps it).")]
 Offset = Annotated[int, Field(ge=0, le=1_000_000, description="Number of rows to skip.")]
 
