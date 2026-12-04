@@ -121,7 +121,9 @@ test collection before widening the scope.
 
 ## Multiple sites (domains)
 One server can talk to several ConfigMgr sites, each with its own host, domain credentials and CA.
-Point `SCCM_MCP_CONFIG` at a TOML file instead of setting `SCCM_MCP_SERVER`:
+Point `SCCM_MCP_CONFIG` at a TOML file instead of setting `SCCM_MCP_SERVER`. Copy
+[config/sites.example.toml](config/sites.example.toml) to `config/sites.toml` (everything in `config/`
+except the sample is git-ignored):
 
 ```toml
 [sites.prod]
