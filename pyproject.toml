@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sccm-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server for Microsoft Configuration Manager (SCCM/ConfigMgr/MECM) via the AdminService, with tiered, plan/confirm-gated write access."
 readme = "README.md"
 license = { text = "MIT" }
@@ -26,7 +26,12 @@ dependencies = [
   "pydantic>=2.7,<3",
   "pydantic-settings>=2.3,<3",
   "pyspnego>=0.11,<1",
+  "cryptography>=42",
 ]
+
+[project.optional-dependencies]
+# Kerberos with an existing ticket (kinit) on Linux/macOS. Needs system krb5 headers to build.
+kerberos = ["pyspnego[kerberos]>=0.11,<1"]
 
 [project.scripts]
 sccm-mcp = "sccm_mcp.server:main"
@@ -52,6 +57,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC"]
+ignore = ["E501"]  # formatter handles code; long help strings are fine
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106"]
@@ -64,6 +70,7 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = ["integration: needs a real ConfigMgr site (SCCM_MCP_INTEGRATION=1)"]

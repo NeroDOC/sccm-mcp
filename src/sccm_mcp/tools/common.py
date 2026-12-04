@@ -1,0 +1,91 @@
+"""Shared helpers for tool modules: annotations, error mapping, validated parameter types."""
+
+from __future__ import annotations
+
+import functools
+import logging
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Any, ParamSpec, TypeVar
+
+from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import Field
+
+from sccm_mcp.context import AppContext
+from sccm_mcp.errors import SccmMcpError
+
+log = logging.getLogger("sccm_mcp.tools")
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+ResourceId = Annotated[
+    int, Field(ge=1, le=2**31 - 1, description="ConfigMgr ResourceID of the device.")
+]
+CollectionId = Annotated[
+    str, Field(pattern=r"^[A-Za-z0-9]{8}$", description="Collection ID, e.g. SMS00001.")
+]
+NameFragment = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[\w .\-@]+$",
+        description="Letters, digits, space, _ . - @",
+    ),
+]
+Site = Annotated[
+    str | None,
+    Field(
+        pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$",
+        description="Site profile name (see list_sites). Required when several sites are configured.",
+    ),
+]
+Limit = Annotated[int | None, Field(ge=1, le=200, description="Page size (server caps it).")]
+Offset = Annotated[int, Field(ge=0, le=1_000_000, description="Number of rows to skip.")]
+
+READ_ONLY = ToolAnnotations(
+    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+)
+
+
+def guarded(fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+    """Map typed errors to clean MCP tool errors; never leak stack traces."""
+
+    @functools.wraps(fn)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return await fn(*args, **kwargs)
+        except SccmMcpError as exc:
+            raise ToolError(str(exc)) from None
+        except ToolError:
+            raise
+        except Exception:
+            log.exception("Unexpected error in tool %s", fn.__name__)
+            raise ToolError("Unexpected internal error; see the server log (stderr).") from None
+
+    return wrapper
+
+
+def register_tool(
+    mcp: FastMCP[Any],
+    ctx: AppContext,
+    *,
+    name: str,
+    title: str,
+    annotations: ToolAnnotations,
+    verified: bool = True,
+) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
+    """Decorator factory. Unverified tools are skipped (not registered) unless explicitly enabled."""
+
+    def deco(fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+        wrapped = guarded(fn)
+        if verified or ctx.settings.enable_unverified:
+            desc = (fn.__doc__ or "").strip()
+            if not verified:
+                desc += "\n\n[UNVERIFIED: endpoint not yet confirmed against Microsoft docs.]"
+            mcp.tool(name=name, title=title, description=desc, annotations=annotations)(wrapped)
+        return wrapped
+
+    return deco

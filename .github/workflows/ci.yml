@@ -1,0 +1,46 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install ${{ matrix.python }}
+      - run: uv sync --frozen --python ${{ matrix.python }}
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest --cov --cov-report=term-missing --cov-report=xml --cov-fail-under=85
+      - name: Coverage summary
+        if: matrix.python == '3.12'
+        run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+  unix:
+    # Core tests on macOS, and the Kerberos extra must build on both Unix flavours.
+    name: unix (${{ matrix.os }}, kerberos extra)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: System Kerberos headers (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gcc libkrb5-dev
+      - run: uv sync --frozen --extra kerberos --python 3.12
+      - run: uv run python -c "import gssapi, krb5, spnego; print('kerberos extra OK')"
+      - run: uv run pytest -q

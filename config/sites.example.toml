@@ -1,0 +1,18 @@
+# Sample multi-site configuration. Copy to config/sites.toml (git-ignored) and point
+# SCCM_MCP_CONFIG at it. Passwords are NOT set here: use SCCM_MCP_SITE_<NAME>_PASSWORD
+# (name upper-cased, "-" becomes "_"), e.g. SCCM_MCP_SITE_PROD_PASSWORD.
+#
+# Allowed keys per site: server, base_path, auth, username, ca_bundle,
+# insecure_skip_tls_verify, timeout_seconds, max_retries.
+# Names: lowercase letters, digits, "_" and "-" (max 32).
+
+[sites.prod]
+server = "sccm.corp.example.com"          # SMS Provider FQDN, no scheme
+username = "svc-sccm-ro@CORP.EXAMPLE.COM"  # omit to use the ambient Kerberos ticket (kinit)
+ca_bundle = "/etc/ssl/corp-root-ca.pem"    # PEM of the CA that signed the SMS Provider certificate
+
+[sites.lab]
+server = "sccm.lab.example.org"
+username = "svc-sccm-ro@LAB.EXAMPLE.ORG"
+ca_bundle = "/etc/ssl/lab-root-ca.pem"
+# timeout_seconds = 30
