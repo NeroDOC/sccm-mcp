@@ -13,6 +13,11 @@ adheres to [Semantic Versioning](https://semver.org/).
   (already a dependency of `pyspnego`) is now imported directly.
 
 ### Fixed
+- Device and collection results failed MCP output-schema validation (`'ResourceId' is a required
+  property`) because the schema advertised the ConfigMgr property names instead of the returned
+  snake_case field names.
+- `get_device_collections` now reads the real collection ID from `SiteID` of the v1.0 `Collection`
+  entity (`CollectionID` is an internal integer there), verified against a live site.
 - `SCCM_MCP_LOG_LEVEL=DEBUG` no longer enables DEBUG output of `pyspnego`, `httpcore` and
   `asyncio`, which could write authentication tokens to the log.
 

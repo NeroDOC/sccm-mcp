@@ -146,9 +146,20 @@ class Reader:
         out: list[Collection] = []
         for row in _rows(data):
             c = row.get("Collection", row) if isinstance(row, dict) else {}
-            if isinstance(c, dict) and ("CollectionID" in c or "CollectionId" in c):
-                c = {"CollectionID": c.get("CollectionID", c.get("CollectionId")), **c}
-                out.append(Collection.model_validate(c))
+            if isinstance(c, dict) and "SiteID" in c:
+                # Verified live: in the v1.0 entity the ConfigMgr collection ID (e.g. "XYZ00014")
+                # is `SiteID`; `CollectionID` is an internal integer.
+                out.append(
+                    Collection.model_validate(
+                        {
+                            "CollectionID": c["SiteID"],
+                            "Name": c.get("CollectionName"),
+                            "Comment": c.get("CollectionComment"),
+                            "CollectionType": c.get("CollectionType"),
+                            "LimitToCollectionID": c.get("LimitToCollectionID"),
+                        }
+                    )
+                )
         return out[: self._s.max_page_size]
 
     async def list_collections(

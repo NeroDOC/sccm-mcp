@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Generic, TypeVar
+from typing import Annotated, Any, ClassVar, Generic, TypeVar
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 T = TypeVar("T")
 MAX_STR = 500
@@ -27,7 +27,34 @@ StrList = Annotated[list[str] | None, BeforeValidator(_trunc_list)]
 
 
 class _Model(BaseModel):
+    """Fields declare the ConfigMgr property name as ``validation_alias``.
+
+    Pydantic would publish that alias as the *required* property of the MCP output schema, while
+    results are serialised under the snake_case field names, so the client's schema validation
+    would reject every result. Hence the aliases are moved into a before-validator.
+    """
+
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    _sccm_names: ClassVar[dict[str, str]] = {}
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        cls._sccm_names = {
+            f.validation_alias: n
+            for n, f in cls.model_fields.items()
+            if isinstance(f.validation_alias, str)
+        }
+        for f in cls.model_fields.values():
+            f.validation_alias = None
+        cls.model_rebuild(force=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _rename(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            return {cls._sccm_names.get(k, k): v for k, v in data.items()}
+        return data
 
 
 class Page(BaseModel, Generic[T]):

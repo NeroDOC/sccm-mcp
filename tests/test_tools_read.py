@@ -65,12 +65,22 @@ async def test_search_devices_injection_rejected(server: Any, api: respx.MockRou
 
 async def test_get_device_collections_documented_call(server: Any, api: respx.MockRouter) -> None:
     route = api.get("/v1.0/Device(16777219)/ResourceCollectionMembership").respond(
-        json={"value": [{"Collection": {"CollectionID": "P0100012", "Name": "Test - Pilot"}}]}
+        json={
+            "value": [
+                {
+                    "Collection": {
+                        "SiteID": "P0100012",
+                        "CollectionID": 16777229,  # internal integer on a real site
+                        "CollectionName": "Test - Pilot",
+                    }
+                }
+            ]
+        }
     )
     out = await call(server, "get_device_collections", {"resource_id": 16777219})
     p = route.calls[0].request.url.params
     assert p["$expand"] == "Collection" and p["$select"] == "Collection"
-    assert out[0]["collection_id"] == "P0100012"
+    assert out[0]["collection_id"] == "P0100012" and out[0]["name"] == "Test - Pilot"
 
 
 async def test_list_collections_prompt_injection_is_just_data(
@@ -146,3 +156,16 @@ async def test_tool_schemas_are_strict(server: Any, api: respx.MockRouter) -> No
     with pytest.raises(ToolError):
         await call(server, "get_device", {"resource_id": "abc"})
     assert not api.calls
+
+
+async def test_results_validate_against_published_output_schema(
+    server: Any, api: respx.MockRouter
+) -> None:
+    """MCP clients validate structured results against the tool's outputSchema."""
+    import jsonschema  # type: ignore[import-untyped]
+
+    api.get("/wmi/SMS_R_System").respond(json={"value": [DEVICE]})
+    schema = next(t for t in await server.list_tools() if t.name == "search_devices").outputSchema
+    result = await server.call_tool("search_devices", {"name": "PC"})
+    data = result[1] if isinstance(result, tuple) else result
+    jsonschema.validate(data, schema)
