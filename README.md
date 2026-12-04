@@ -83,7 +83,7 @@ All via environment variables (`.env` is for local development only; see `.env.e
 | `SCCM_MCP_CA_BUNDLE` | - | PEM with the CA that signed the SMS Provider certificate |
 | `SCCM_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Lab only; logs a loud warning |
 | `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write) |
-| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose read tools whose endpoint is not yet verified |
+| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose read tools whose endpoint is not yet verified (currently `get_primary_users`) |
 | `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write operation |
 | `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
 | `SCCM_MCP_ALLOWED_COLLECTION_IDS` / `_PREFIXES` | - | Comma-separated allow-lists for modifiable collections |
@@ -128,17 +128,21 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `search_devices` | `wmi/SMS_R_System?$filter=startswith(Name,...)` | "Find devices starting with PC-01 that have a client." |
 | `get_device_collections` | `v1.0/Device(<id>)/ResourceCollectionMembership` | "Which collections is device 16777219 in?" |
 | `list_collections` | `wmi/SMS_Collection?$filter=...` | "List device collections whose name starts with Test." |
+| `get_collection_members` | `wmi/SMS_FullCollectionMembership` | "Which devices are in collection ABC00012?" |
+| `get_client_status` | `wmi/SMS_G_System_CH_ClientSummary` | "Is the client on device 16777219 healthy?" |
+| `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |
+| `list_deployments` | `wmi/SMS_DeploymentSummary` | "What is deployed to collection ABC00012?" |
 
-Behind `SCCM_MCP_ENABLE_UNVERIFIED=true` (**unverified** class/property names, from SDK
-documentation, not yet checked against a live `$metadata`): `get_collection_members`,
-`get_client_status`, `list_applications`, `list_deployments`, `get_primary_users`.
+The last four were checked against a live site (`$metadata` and real rows). Behind
+`SCCM_MCP_ENABLE_UNVERIFIED=true` (**unverified**: the test site had no data to confirm the property
+mapping): `get_primary_users`.
 
 ## Testing against a real site
 Full checklist: [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
 `SCCM_MCP_INTEGRATION=1 uv run pytest tests/integration` runs read-only checks (set
 `SCCM_MCP_TEST_DEVICE_NAME`, `SCCM_MCP_TEST_COLLECTION_ID`; add `SCCM_MCP_ENABLE_UNVERIFIED=true`
-to probe the unverified tools). They are skipped by default and in CI.
+to probe `get_primary_users`). They are skipped by default and in CI.
 
 ## Troubleshooting
 | Symptom | Fix |

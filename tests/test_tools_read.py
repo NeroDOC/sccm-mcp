@@ -129,10 +129,13 @@ async def test_get_is_retried_with_backoff(
 
 
 async def test_unverified_tools_gated(api: respx.MockRouter) -> None:
+    default = build_server(make_settings(), ctx=build_context(make_settings()))
+    names = {t.name for t in await default.list_tools()}
+    assert {"get_collection_members", "get_client_status", "list_applications"} <= names
+    assert "get_primary_users" not in names
     s = make_settings(enable_unverified=True)
     mcp = build_server(s, ctx=build_context(s))
-    names = {t.name for t in await mcp.list_tools()}
-    assert {"get_collection_members", "get_client_status", "list_applications"} <= names
+    assert "get_primary_users" in {t.name for t in await mcp.list_tools()}
     api.get("/wmi/SMS_FullCollectionMembership").respond(
         json={
             "value": [{"CollectionID": "P0100012", "ResourceID": 1, "Name": "PC-1", "IsClient": 1}]

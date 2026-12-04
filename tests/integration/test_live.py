@@ -49,8 +49,8 @@ async def test_test_device_roundtrip(live: Any) -> None:
     assert isinstance(cols, list)
 
 
-async def test_unverified_member_listing(live: Any) -> None:
+async def test_member_listing(live: Any) -> None:
     coll = os.environ.get("SCCM_MCP_TEST_COLLECTION_ID")
-    if not coll or os.environ.get("SCCM_MCP_ENABLE_UNVERIFIED") != "true":
-        pytest.skip("needs SCCM_MCP_TEST_COLLECTION_ID and SCCM_MCP_ENABLE_UNVERIFIED=true")
+    if not coll:
+        pytest.skip("SCCM_MCP_TEST_COLLECTION_ID not set")
     assert "items" in await call(live, "get_collection_members", {"collection_id": coll})

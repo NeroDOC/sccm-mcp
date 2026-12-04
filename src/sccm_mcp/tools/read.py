@@ -84,14 +84,13 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
             name_prefix=name_prefix, collection_type=collection_type, limit=limit, offset=offset
         )
 
-    # --- unverified (registered only with SCCM_MCP_ENABLE_UNVERIFIED=true) ---
+    # --- verified live against a real site (rows returned, filters and paging work) ---
     @register_tool(
         mcp,
         ctx,
         name="get_collection_members",
         title="Get collection members",
         annotations=READ_ONLY,
-        verified=False,
     )
     async def get_collection_members(
         collection_id: CollectionId, limit: Limit = None, offset: Offset = 0
@@ -105,7 +104,6 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         name="get_client_status",
         title="Get client status",
         annotations=READ_ONLY,
-        verified=False,
     )
     async def get_client_status(resource_id: ResourceId) -> ClientStatus:
         """Client health: active status, last active, policy request, DDR, HW/SW scan, version."""
@@ -117,7 +115,6 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         name="list_applications",
         title="List applications",
         annotations=READ_ONLY,
-        verified=False,
     )
     async def list_applications(
         name_contains: NameFragment | None = None, limit: Limit = None, offset: Offset = 0
@@ -131,7 +128,6 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         name="list_deployments",
         title="List deployments",
         annotations=READ_ONLY,
-        verified=False,
     )
     async def list_deployments(
         collection_id: CollectionId | None = None, limit: Limit = None, offset: Offset = 0
@@ -139,6 +135,8 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         """List deployment summaries, optionally for one collection. Paginated."""
         return await r.list_deployments(collection_id=collection_id, limit=limit, offset=offset)
 
+    # Unverified: the query is accepted, but the test site has no user-device affinity rows, so
+    # the property mapping was never seen on real data. Registered only with ENABLE_UNVERIFIED.
     @register_tool(
         mcp,
         ctx,

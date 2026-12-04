@@ -19,6 +19,10 @@ READ_TOOLS = {
     "search_devices",
     "get_device_collections",
     "list_collections",
+    "get_collection_members",
+    "get_client_status",
+    "list_applications",
+    "list_deployments",
 }
 
 

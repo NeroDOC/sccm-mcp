@@ -2,9 +2,10 @@
 
 VERIFICATION STATUS (see docs/DECISIONS.md): the *routes* marked ``verified=True`` appear in the
 Microsoft Learn AdminService "usage" page. Property names come from the ConfigMgr SDK class
-documentation and have NOT been checked against a live ``$metadata`` document; if a site rejects
-a ``$select`` with HTTP 400, fix the name here (single source of truth). Entities with
-``verified=False`` are only exposed with ``SCCM_MCP_ENABLE_UNVERIFIED=true``.
+documentation; the entities not marked ``verified=False`` were additionally checked against a live
+site's ``$metadata`` and real rows. If a site rejects a ``$select`` (AdminService answers with
+HTTP 400 or 404), fix the name here (single source of truth). Entities with ``verified=False`` are
+only exposed with ``SCCM_MCP_ENABLE_UNVERIFIED=true``.
 """
 
 from __future__ import annotations
@@ -61,11 +62,10 @@ V1_DEVICE = Entity(
     expandable=frozenset({"Collection"}),
 )
 
-# --- UNVERIFIED (class names/properties from SDK knowledge; gated) -------------------------
+# --- Checked against a live site (metadata + real rows) -------------------------------------
 COLLECTION_MEMBER = Entity(
     "wmi/SMS_FullCollectionMembership",
     frozenset({"CollectionID", "ResourceID", "Name", "Domain", "IsClient", "IsActive"}),
-    verified=False,
 )
 CLIENT_SUMMARY = Entity(
     "wmi/SMS_G_System_CH_ClientSummary",
@@ -81,7 +81,6 @@ CLIENT_SUMMARY = Entity(
             "LastStatusMessage",
         }
     ),
-    verified=False,
 )
 APPLICATION = Entity(
     "wmi/SMS_ApplicationLatest",
@@ -98,7 +97,6 @@ APPLICATION = Entity(
             "DateLastModified",
         }
     ),
-    verified=False,
 )
 DEPLOYMENT = Entity(
     "wmi/SMS_DeploymentSummary",
@@ -116,8 +114,8 @@ DEPLOYMENT = Entity(
             "NumberInProgress",
         }
     ),
-    verified=False,
 )
+# --- UNVERIFIED: no affinity rows on the test site, property mapping never seen on real data ---
 USER_MACHINE_RELATION = Entity(
     "wmi/SMS_UserMachineRelationship",
     frozenset({"ResourceID", "UniqueUserName", "IsActive", "Types", "CreationTime"}),

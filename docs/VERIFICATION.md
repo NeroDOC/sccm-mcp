@@ -28,17 +28,18 @@ write tools. Never paste hostnames, users or tokens into public issues.
 - [ ] HTTP 400 on `$select`? -> a property name in `src/sccm_mcp/client/entities.py` differs on your site; note the entity and field.
 - [ ] `search_devices` with `match=contains` works (unverified OData function).
 
-## E. Unverified tools (only with `SCCM_MCP_ENABLE_UNVERIFIED=true`)
+## E. Further read tools
 Use a dedicated test collection and 1-2 test devices.
 - [ ] `get_collection_members` (test collection) - `SMS_FullCollectionMembership`
-- [ ] `get_client_status` - `SMS_CH_ClientSummary`
+- [ ] `get_client_status` - `SMS_G_System_CH_ClientSummary`
 - [ ] `list_applications` - `SMS_ApplicationLatest`
 - [ ] `list_deployments` - `SMS_DeploymentSummary`
 - [ ] `get_primary_users` - `SMS_UserMachineRelationship`
+- [ ] `get_primary_users` (only with `SCCM_MCP_ENABLE_UNVERIFIED=true`; needs a device that has a primary user) - `SMS_UserMachineRelationship`
 Record per tool: works / 404 (class name) / 400 (property name).
 
 ## F. Safety properties (no site needed, quick sanity)
-- [ ] MCP Inspector lists exactly the 5 verified tools, all `readOnlyHint=true`.
+- [ ] MCP Inspector lists exactly the 9 default tools (no `get_primary_users`), all `readOnlyHint=true`.
 - [ ] Unknown argument (e.g. `{"evil":1}`) is rejected.
 - [ ] A name containing a quote (`x' or 1 eq 1`) is rejected before any request is sent.
 - [ ] With `SCCM_MCP_ENABLE_WRITE=true` the server logs a warning (v0.1 still registers no write tools).

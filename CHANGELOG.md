@@ -12,6 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/).
   unauthenticated probe request is sent first to read the server certificate. `cryptography`
   (already a dependency of `pyspnego`) is now imported directly.
 
+### Changed
+- `get_collection_members`, `get_client_status`, `list_applications` and `list_deployments` are
+  now regular read tools (verified against a live site: metadata, real rows, filters, paging).
+  Only `get_primary_users` stays behind `SCCM_MCP_ENABLE_UNVERIFIED` (no affinity data to check).
+
 ### Fixed
 - Unverified tools corrected against a live site's `$metadata`: client health uses
   `SMS_G_System_CH_ClientSummary` (`LastHardwareScan`/`LastSoftwareScan`), collection members no
