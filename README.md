@@ -119,6 +119,40 @@ add `SCCM_MCP_ENABLE_WRITE=true`, `SCCM_MCP_ALLOWED_COLLECTION_PREFIXES=Test - `
 `SCCM_MCP_MAX_TARGETS=5`, `SCCM_MCP_AUDIT_LOG_PATH=/var/log/sccm-mcp/audit.jsonl`. Validate on a
 test collection before widening the scope.
 
+## Getting the CA certificate (PEM)
+`ca_bundle` / `SCCM_MCP_CA_BUNDLE` must contain the **root** CA that signed the SMS Provider
+certificate. The server usually sends only its own certificate and the issuing CA, not the root, and
+Python's TLS stack will not accept an intermediate as a trust anchor, so fetch the root:
+
+```bash
+HOST=sccm.corp.example.com
+
+# 1. Save what the server sends (chain-1.pem = server cert, chain-2.pem = issuing CA, ...)
+openssl s_client -showcerts -servername "$HOST" -connect "$HOST:443" </dev/null 2>/dev/null \
+  | awk '/BEGIN CERT/{n++} n{print > ("chain-" n ".pem")}'
+
+# 2. Find where the issuer of the LAST file publishes its parent (the root)
+openssl x509 -in chain-2.pem -noout -subject -issuer
+openssl x509 -in chain-2.pem -noout -text | grep -A1 "CA Issuers"
+
+# 3. Download it and convert DER to PEM (skip the conversion if the file is already PEM)
+curl -fsSo root.crt http://pki.corp.example.com/pki/root-ca.crt
+openssl x509 -inform DER -in root.crt -out root-ca.pem
+
+# 4. Compare the fingerprint with your PKI team's value (the download above is plain HTTP)
+openssl x509 -in root-ca.pem -noout -subject -issuer -fingerprint -sha256
+
+# 5. Check that it verifies the server ("Verify return code: 0 (ok)")
+openssl s_client -CAfile root-ca.pem -verify_return_error -servername "$HOST" \
+  -connect "$HOST:443" </dev/null 2>&1 | grep "Verify return code"
+```
+
+If `chain-1.pem` is already self-signed (subject equals issuer), it is the certificate to trust; use
+it as `root-ca.pem`. Several PEM blocks may be concatenated in one file. A Windows admin can also
+export the root from `certlm.msc` (Trusted Root Certification Authorities -> All Tasks -> Export,
+"Base64 encoded X.509 (.CER)"); that file is PEM already. Only the root belongs in the bundle:
+never trust a certificate you have not verified through a channel other than the server itself.
+
 ## Multiple sites (domains)
 One server can talk to several ConfigMgr sites, each with its own host, domain credentials and CA.
 Point `SCCM_MCP_CONFIG` at a TOML file instead of setting `SCCM_MCP_SERVER`. Copy
