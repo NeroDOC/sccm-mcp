@@ -223,7 +223,7 @@ class Reader:
         )
 
     async def get_primary_users(self, resource_id: int) -> list[PrimaryUser]:
-        where: list[Clause] = [Eq("ResourceID", validate_id(resource_id)), Eq("IsActive", 1)]
+        where: list[Clause] = [Eq("ResourceID", validate_id(resource_id)), Eq("IsActive", True)]
         page = await self._query(
             ent.USER_MACHINE_RELATION, PrimaryUser, where=where, limit=self._s.max_page_size
         )

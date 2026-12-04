@@ -64,13 +64,11 @@ V1_DEVICE = Entity(
 # --- UNVERIFIED (class names/properties from SDK knowledge; gated) -------------------------
 COLLECTION_MEMBER = Entity(
     "wmi/SMS_FullCollectionMembership",
-    frozenset(
-        {"CollectionID", "ResourceID", "Name", "Domain", "IsClient", "IsActive", "ClientVersion"}
-    ),
+    frozenset({"CollectionID", "ResourceID", "Name", "Domain", "IsClient", "IsActive"}),
     verified=False,
 )
 CLIENT_SUMMARY = Entity(
-    "wmi/SMS_CH_ClientSummary",
+    "wmi/SMS_G_System_CH_ClientSummary",
     frozenset(
         {
             "ResourceID",
@@ -78,8 +76,8 @@ CLIENT_SUMMARY = Entity(
             "LastActiveTime",
             "LastPolicyRequest",
             "LastDDR",
-            "LastHW",
-            "LastSW",
+            "LastHardwareScan",
+            "LastSoftwareScan",
             "LastStatusMessage",
         }
     ),

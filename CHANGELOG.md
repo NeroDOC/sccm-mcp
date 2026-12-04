@@ -13,6 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/).
   (already a dependency of `pyspnego`) is now imported directly.
 
 ### Fixed
+- Unverified tools corrected against a live site's `$metadata`: client health uses
+  `SMS_G_System_CH_ClientSummary` (`LastHardwareScan`/`LastSoftwareScan`), collection members no
+  longer select the non-existent `ClientVersion`, and `get_primary_users` filters `IsActive eq true`
+  (a Boolean; AdminService answers type errors with HTTP 404).
 - Device and collection results failed MCP output-schema validation (`'ResourceId' is a required
   property`) because the schema advertised the ConfigMgr property names instead of the returned
   snake_case field names.

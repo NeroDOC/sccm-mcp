@@ -119,8 +119,8 @@ class ClientStatus(_Model):
     last_active_time: Str = Field(None, validation_alias="LastActiveTime")
     last_policy_request: Str = Field(None, validation_alias="LastPolicyRequest")
     last_ddr: Str = Field(None, validation_alias="LastDDR")
-    last_hardware_scan: Str = Field(None, validation_alias="LastHW")
-    last_software_scan: Str = Field(None, validation_alias="LastSW")
+    last_hardware_scan: Str = Field(None, validation_alias="LastHardwareScan")
+    last_software_scan: Str = Field(None, validation_alias="LastSoftwareScan")
 
 
 class Application(_Model):
