@@ -22,6 +22,7 @@ adheres to [Semantic Versioning](https://semver.org/).
   Only `get_primary_users` stays behind `SCCM_MCP_ENABLE_UNVERIFIED` (no affinity data to check).
 
 ### Fixed
+- TLS and CA bundle error messages name the site-level `ca_bundle` key as well as the env variable.
 - Unverified tools corrected against a live site's `$metadata`: client health uses
   `SMS_G_System_CH_ClientSummary` (`LastHardwareScan`/`LastSoftwareScan`), collection members no
   longer select the non-existent `ClientVersion`, and `get_primary_users` filters `IsActive eq true`

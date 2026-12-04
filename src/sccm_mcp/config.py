@@ -96,10 +96,10 @@ class Settings(BaseSettings):
             raise ValueError("SCCM_MCP_ENABLE_DESTRUCTIVE requires SCCM_MCP_ENABLE_WRITE=true")
         if self.insecure_skip_tls_verify and self.ca_bundle is not None:
             raise ValueError(
-                "SCCM_MCP_CA_BUNDLE and SCCM_MCP_INSECURE_SKIP_TLS_VERIFY are exclusive"
+                "ca_bundle (SCCM_MCP_CA_BUNDLE) and insecure_skip_tls_verify are exclusive"
             )
         if self.ca_bundle is not None and not self.ca_bundle.is_file():
-            raise ValueError("SCCM_MCP_CA_BUNDLE does not point to an existing file")
+            raise ValueError("ca_bundle (SCCM_MCP_CA_BUNDLE) does not point to an existing file")
         if self.default_page_size > self.max_page_size:
             raise ValueError("default_page_size must not exceed max_page_size")
         if (self.username is None) != (self.password is None):

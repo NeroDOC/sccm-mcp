@@ -124,8 +124,8 @@ class HttpCore:
                 if _is_tls(exc):
                     raise TlsError(
                         "TLS verification failed. The SMS Provider uses a self-signed certificate "
-                        "by default: provide its CA via SCCM_MCP_CA_BUNDLE (preferred) or, for a "
-                        "lab only, set SCCM_MCP_INSECURE_SKIP_TLS_VERIFY=true."
+                        "by default: provide its CA via ca_bundle (SCCM_MCP_CA_BUNDLE) (preferred) or, for a "
+                        "lab only, enable insecure_skip_tls_verify (SCCM_MCP_INSECURE_SKIP_TLS_VERIFY)."
                     ) from None
                 if isinstance(exc, httpx.ConnectError) and attempt + 1 < attempts:
                     await asyncio.sleep(0.5 * 2**attempt)
