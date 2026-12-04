@@ -67,7 +67,8 @@ def test_negotiate_flow_with_fake_context(monkeypatch: pytest.MonkeyPatch) -> No
     auth = NegotiateAuth()
     req = httpx.Request("GET", "https://sccm.example.com/AdminService/x")
     flow = auth.auth_flow(req)
-    first = next(flow)
+    assert "Authorization" not in next(flow).headers  # unauthenticated probe
+    first = flow.send(httpx.Response(401, request=req))
     assert first.headers["Authorization"] == "Negotiate " + base64.b64encode(b"leg1").decode()
     resp = httpx.Response(
         401,
@@ -89,11 +90,16 @@ def test_negotiate_stops_on_plain_401(monkeypatch: pytest.MonkeyPatch) -> None:
     req = httpx.Request("GET", "https://sccm.example.com/a")
     flow = NegotiateAuth().auth_flow(req)
     next(flow)
+    flow.send(httpx.Response(401, request=req))  # probe -> first Negotiate leg
     with pytest.raises(StopIteration):
         flow.send(httpx.Response(401, request=req))
 
 
-async def test_spnego_failure_becomes_friendly_auth_error(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_spnego_failure_becomes_friendly_auth_error(
+    monkeypatch: pytest.MonkeyPatch, api: respx.MockRouter
+) -> None:
+    api.get("wmi/SMS_Site").respond(401, headers={"WWW-Authenticate": "Negotiate"})
+
     def broken(**_: Any) -> Any:
         raise RuntimeError("no credential cache")
 
@@ -110,3 +116,32 @@ def test_ca_bundle_builds_client_without_deprecation(tmp_path: Any) -> None:
     ca = tmp_path / "ca.pem"
     ca.write_bytes(open(certifi.where(), "rb").read())  # noqa: SIM115
     ReadClient.from_settings(make_settings(ca_bundle=ca))
+
+
+def test_tls_server_end_point_binding() -> None:
+    import datetime
+    import hashlib
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    from sccm_mcp.auth.negotiate import tls_server_end_point
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "t")])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(now)
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .sign(key, hashes.SHA384())
+    )
+    der = cert.public_bytes(serialization.Encoding.DER)
+    cb = tls_server_end_point(der)
+    assert cb.application_data == b"tls-server-end-point:" + hashlib.sha384(der).digest()

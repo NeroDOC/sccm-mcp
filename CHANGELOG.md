@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-04
+
+### Added
+- Negotiate authentication now sends TLS channel bindings (`tls-server-end-point`, RFC 5929), so
+  SMS Providers that enforce Extended Protection for Authentication accept Kerberos/NTLM; an
+  unauthenticated probe request is sent first to read the server certificate. `cryptography`
+  (already a dependency of `pyspnego`) is now imported directly.
+
+### Fixed
+- `SCCM_MCP_LOG_LEVEL=DEBUG` no longer enables DEBUG output of `pyspnego`, `httpcore` and
+  `asyncio`, which could write authentication tokens to the log.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

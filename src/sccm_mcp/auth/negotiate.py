@@ -11,11 +11,15 @@ Kerberos ticket cache on Linux/macOS).
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 from collections.abc import Generator
 
 import httpx
 import spnego
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from spnego.channel_bindings import GssChannelBindings
 
 from sccm_mcp.errors import AuthenticationError
 
@@ -37,6 +41,26 @@ def _challenge(response: httpx.Response) -> bytes | None:
     return None
 
 
+def _is_weak(alg: hashes.HashAlgorithm | None) -> bool:
+    return alg is None or alg.name in ("md5", "sha1")
+
+
+def tls_server_end_point(der_cert: bytes) -> GssChannelBindings:
+    """Channel bindings per RFC 5929 (tls-server-end-point), as required by Extended Protection."""
+    cert = x509.load_der_x509_certificate(der_cert)
+    alg = cert.signature_hash_algorithm
+    digest = hashlib.new("sha256" if _is_weak(alg) else alg.name, der_cert).digest()  # type: ignore[union-attr]
+    return GssChannelBindings(application_data=b"tls-server-end-point:" + digest)
+
+
+def _bindings(response: httpx.Response) -> GssChannelBindings | None:
+    """Bindings for the TLS connection this response arrived on, or None if unavailable."""
+    stream = response.extensions.get("network_stream")
+    ssl_obj = stream.get_extra_info("ssl_object") if stream is not None else None
+    der = ssl_obj.getpeercert(binary_form=True) if ssl_obj is not None else None
+    return tls_server_end_point(der) if der else None
+
+
 class NegotiateAuth(httpx.Auth):
     requires_response_body = False
 
@@ -49,6 +73,11 @@ class NegotiateAuth(httpx.Auth):
         return f"NegotiateAuth(username={self._username!r}, password={masked})"
 
     def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
+        # Unauthenticated probe: yields the server's TLS certificate for channel binding (EPA).
+        probe = yield request
+        bindings = _bindings(probe)
+        if probe.status_code != 401:
+            return
         try:
             ctx = spnego.client(
                 username=self._username,
@@ -56,6 +85,7 @@ class NegotiateAuth(httpx.Auth):
                 hostname=request.url.host,
                 service="HTTP",
                 protocol="negotiate",
+                channel_bindings=bindings,
             )
             out = ctx.step()
         except Exception as exc:  # pyspnego raises its own hierarchy, not httpx errors

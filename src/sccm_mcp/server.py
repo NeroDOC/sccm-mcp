@@ -48,7 +48,9 @@ def configure_logging(settings: Settings) -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         force=True,
     )
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs only, keep quiet
+    # Third-party DEBUG output can contain authentication tokens (pyspnego) - never enable it.
+    for noisy in ("httpx", "httpcore", "spnego", "asyncio"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
 def build_context(settings: Settings) -> AppContext:
