@@ -106,7 +106,10 @@ class NegotiateAuth(httpx.Auth):
                 "Negotiate leg %d: HTTP %d, www-authenticate=%s",
                 leg + 1,
                 response.status_code,
-                [v.split(" ")[0] for v in response.headers.get_list("www-authenticate")],
+                [
+                    "Negotiate" if v.lower().startswith("negotiate") else "other"
+                    for v in response.headers.get_list("www-authenticate")
+                ],
             )
             if response.status_code != 401:
                 return
