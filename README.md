@@ -56,6 +56,12 @@ must know your realm. Without the extra, set `SCCM_MCP_USERNAME`/`SCCM_MCP_PASSW
 (NTLM, best effort, unverified). For unattended use, a keytab with `k5start`/`kinit -kt` keeps the
 ticket fresh.
 
+> **macOS: use one Kerberos library.** The `krb5` binding builds against Apple's Heimdal by
+> default. If `gssapi` is built against a different library (for example Homebrew MIT krb5 via
+> `no-binary-package`/`extra-build-variables` in `~/.config/uv/uv.toml`), password-based Kerberos
+> fails with `No credentials cache found` and Negotiate silently falls back to NTLM (HTTP 401).
+> Build `gssapi` and `krb5` against the same library.
+
 ### Recommended roles / service accounts (one account per tier)
 | Tier | Account | ConfigMgr role | Notes |
 |---|---|---|---|
