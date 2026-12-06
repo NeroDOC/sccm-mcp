@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sccm-mcp"
-version = "0.2.1"
+version = "0.2.2"
 description = "MCP server for Microsoft Configuration Manager (SCCM/ConfigMgr/MECM) via the AdminService, with tiered, plan/confirm-gated write access."
 readme = "README.md"
 license = { text = "MIT" }
@@ -25,13 +25,13 @@ dependencies = [
   "httpx>=0.27,<1",
   "pydantic>=2.7,<3",
   "pydantic-settings>=2.3,<3",
-  "pyspnego>=0.11,<0.13",
+  "pyspnego>=0.11,<1",
   "cryptography>=42",
 ]
 
 [project.optional-dependencies]
 # Kerberos with an existing ticket (kinit) on Linux/macOS. Needs system krb5 headers to build.
-kerberos = ["pyspnego[kerberos]>=0.11,<0.13"]
+kerberos = ["pyspnego[kerberos]>=0.11,<1"]
 
 [project.scripts]
 sccm-mcp = "sccm_mcp.server:main"
