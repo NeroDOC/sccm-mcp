@@ -1,3 +1,244 @@
 # sccm-mcp
 
-Work in progress.
+[![M8ven Score](https://m8ven.ai/badge/mcp/nerodoc/sccm-mcp)](https://m8ven.ai/mcp/nerodoc/sccm-mcp?s=readme)
+
+An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant **inspect** (and, in
+later releases, carefully **manage**) a Microsoft Configuration Manager (SCCM / ConfigMgr / MECM)
+site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-class design goal.
+
+> **Warning - production infrastructure.** The write and destructive tiers (not shipped in v0.1)
+> act on a production ConfigMgr site. Validate every write operation first in a test environment,
+> on a dedicated test collection with a couple of test devices. The default is **read-only**.
+
+## Capability tiers
+
+| Tier | Enabled by | Status |
+|---|---|---|
+| `read` | default | **v0.1** - queries, inventory, status |
+| `write` | `SCCM_MCP_ENABLE_WRITE=true` | framework ready, tools in v0.3 |
+| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, tools in v0.3 |
+
+Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
+are printed to stderr at startup. Every write/destructive operation is two-step: a *plan* (resolved
+targets, counts, short-lived single-use `confirmation_token` bound to that exact plan) and then an
+*apply* call with `confirm=true` + the token. Blast-radius limits, built-in-collection protection,
+allow-lists, rate limits, read-back verification and an append-only audit log apply. See
+[SECURITY.md](SECURITY.md).
+
+## Features (v0.1)
+- Read tools with `readOnlyHint`/`idempotentHint` annotations, bounded paging with truncation notices.
+- GET-only read client (structurally; proven by tests). TLS verification on, custom CA supported.
+- Strict OData builder (no injection), Kerberos/NTLM (Negotiate) auth, typed errors with actionable messages.
+
+## Prerequisites
+- ConfigMgr site with the AdminService reachable over HTTPS (port 443) on the SMS Provider. Since
+  version 2010 IIS is not required. See Microsoft Learn: *How to set up the administration service*.
+- A service account that is an **administrative user** in ConfigMgr (see permissions below).
+- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
+- Authentication: on **Windows** the logon session is used (SSPI).
+
+### Linux / macOS (Kerberos, recommended)
+The server runs on Linux and macOS (tested in CI on both). To authenticate with a Kerberos ticket
+install the `kerberos` extra, which builds against the system Kerberos libraries:
+
+| OS | System packages | 
+|---|---|
+| Debian/Ubuntu | `sudo apt install gcc python3-dev libkrb5-dev krb5-user` |
+| RHEL/Fedora | `sudo dnf install gcc python3-devel krb5-devel krb5-workstation` |
+| macOS | none (uses the built-in Kerberos; `brew install krb5` only if the build cannot find it) |
+
+```bash
+kinit svc-sccm-mcp-ro@EXAMPLE.COM          # obtain a ticket; the server uses it automatically
+uvx --from "sccm-mcp[kerberos] @ git+https://github.com/NeroDOC/sccm-mcp" sccm-mcp
+```
+`SCCM_MCP_SERVER` must be the SMS Provider **FQDN** (the SPN is `HTTP/<fqdn>`), and `/etc/krb5.conf`
+must know your realm. Without the extra, set `SCCM_MCP_USERNAME`/`SCCM_MCP_PASSWORD` instead
+(NTLM, best effort, unverified). For unattended use, a keytab with `k5start`/`kinit -kt` keeps the
+ticket fresh.
+
+### Recommended roles / service accounts (one account per tier)
+| Tier | Account | ConfigMgr role | Notes |
+|---|---|---|---|
+| read | `svc-sccm-mcp-ro` | built-in **Read-only Analyst** | scope: only the security scopes/collections you want exposed |
+| write | `svc-sccm-mcp-op` | custom role copied from Read-only Analyst + only the Collection permissions the enabled write tools need (expected: *Modify Resource*, *Read Resource*, *Create*; *Notify Resource* for client actions) | **unverified** - confirm in the console (Collection object permissions) and scope to a test collection first |
+| destructive | `svc-sccm-mcp-adm` | narrow custom role (e.g. *Delete Resource*, *Deploy*, *Run Script* on specific collections) | **unverified**; only after write tier is validated |
+
+Microsoft documents *Run Script* (Collection) and *Approve* (SMS Scripts) permissions for scripts;
+the exact minimum permission names per write tool will be documented per release as they are verified.
+
+## Installation
+```bash
+uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp --version   # until published on PyPI
+# or from a checkout:
+uv sync && uv run sccm-mcp --version
+```
+
+## Configuration
+All via environment variables (`.env` is for local development only; see `.env.example`).
+
+| Variable | Default | Description |
+|---|---|---|
+| `SCCM_MCP_SERVER` | *(one of server/config)* | SMS Provider FQDN (optionally `:port`), no scheme |
+| `SCCM_MCP_CONFIG` | - | TOML file with several site profiles ([multi-site](#multiple-sites-domains)); exclusive with `SCCM_MCP_SERVER` |
+| `SCCM_MCP_BASE_PATH` | `/AdminService` | Override for CMG-style paths |
+| `SCCM_MCP_AUTH` | `negotiate` | `negotiate` (Kerberos/NTLM) or `none` (tests) |
+| `SCCM_MCP_USERNAME` / `_PASSWORD` | - | Explicit credentials; omit to use the ambient identity (recommended) |
+| `SCCM_MCP_CA_BUNDLE` | - | PEM with the CA that signed the SMS Provider certificate |
+| `SCCM_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Lab only; logs a loud warning |
+| `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write) |
+| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose read tools whose endpoint is not yet verified (currently `get_primary_users`) |
+| `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write operation |
+| `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
+| `SCCM_MCP_ALLOWED_COLLECTION_IDS` / `_PREFIXES` | - | Comma-separated allow-lists for modifiable collections |
+| `SCCM_MCP_WRITE_RATE_PER_MINUTE`, `_MAX_CONCURRENT_WRITES` | `30`, `2` | Write throttling |
+| `SCCM_MCP_AUDIT_LOG_PATH` | stderr | JSONL audit file |
+| `SCCM_MCP_DEFAULT_PAGE_SIZE` / `_MAX_PAGE_SIZE` | `50` / `200` | Output bounds |
+| `SCCM_MCP_TRANSPORT` | `stdio` | or `streamable-http` (loopback only unless `SCCM_MCP_ALLOW_REMOTE_HTTP=true`; no built-in auth) |
+
+### Claude Desktop (read-only setup)
+```json
+{
+  "mcpServers": {
+    "sccm": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/NeroDOC/sccm-mcp", "sccm-mcp"],
+      "env": {
+        "SCCM_MCP_SERVER": "sccm.example.com",
+        "SCCM_MCP_CA_BUNDLE": "/path/to/sms-provider-ca.pem"
+      }
+    }
+  }
+}
+```
+### Claude Code
+```bash
+claude mcp add sccm -e SCCM_MCP_SERVER=sccm.example.com -e SCCM_MCP_CA_BUNDLE=/path/ca.pem \
+  -- uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp
+```
+### Enabling the write tier safely (v0.3+)
+Use a **separate** server entry and a different service account, scope it, and audit it:
+add `SCCM_MCP_ENABLE_WRITE=true`, `SCCM_MCP_ALLOWED_COLLECTION_PREFIXES=Test - `,
+`SCCM_MCP_MAX_TARGETS=5`, `SCCM_MCP_AUDIT_LOG_PATH=/var/log/sccm-mcp/audit.jsonl`. Validate on a
+test collection before widening the scope.
+
+## Getting the CA certificate (PEM)
+`ca_bundle` / `SCCM_MCP_CA_BUNDLE` must contain the **root** CA that signed the SMS Provider
+certificate. The server usually sends only its own certificate and the issuing CA, not the root, and
+Python's TLS stack will not accept an intermediate as a trust anchor, so fetch the root:
+
+```bash
+HOST=sccm.corp.example.com
+cd "$(mktemp -d)"   # work outside the repository
+
+# 1. Save what the server sends (chain-1.pem = server cert, chain-2.pem = issuing CA, ...)
+openssl s_client -showcerts -servername "$HOST" -connect "$HOST:443" </dev/null 2>/dev/null \
+  | awk '/BEGIN CERT/{n++} n{print > ("chain-" n ".pem")}'
+
+# 2. Find where the issuer of the LAST file publishes its parent (the root)
+openssl x509 -in chain-2.pem -noout -subject -issuer
+openssl x509 -in chain-2.pem -noout -text | grep -A1 "CA Issuers"
+
+# 3. Download it and convert DER to PEM (skip the conversion if the file is already PEM)
+curl -fsSo root.crt http://pki.corp.example.com/pki/root-ca.crt
+openssl x509 -inform DER -in root.crt -out root-ca.pem
+
+# 4. Compare the fingerprint with your PKI team's value (the download above is plain HTTP)
+openssl x509 -in root-ca.pem -noout -subject -issuer -fingerprint -sha256
+
+# 5. Check that it verifies the server ("Verify return code: 0 (ok)")
+openssl s_client -CAfile root-ca.pem -verify_return_error -servername "$HOST" \
+  -connect "$HOST:443" </dev/null 2>&1 | grep "Verify return code"
+```
+
+If the server sends only its own certificate (no `chain-2.pem`) or `CA Issuers` is an `ldap://` URL
+(Active Directory Certificate Services), `curl` cannot fetch it. Download the CA certificate from the
+CA's web enrollment page (`http://<ca-host>/certsrv/` -> "Download a CA certificate", Base64), run
+`certutil -ca.cert root-ca.cer` on a domain-joined Windows host, or export it from the Windows
+certificate store (below). Then continue with steps 4 and 5; the result is already PEM when Base64.
+
+If `chain-1.pem` is already self-signed (subject equals issuer), it is the certificate to trust; use
+it as `root-ca.pem`. Several PEM blocks may be concatenated in one file. A Windows admin can also
+export the root from `certlm.msc` (Trusted Root Certification Authorities -> All Tasks -> Export,
+"Base64 encoded X.509 (.CER)"); that file is PEM already. Only the root belongs in the bundle:
+never trust a certificate you have not verified through a channel other than the server itself.
+
+## Multiple sites (domains)
+One server can talk to several ConfigMgr sites, each with its own host, domain credentials and CA.
+Point `SCCM_MCP_CONFIG` at a TOML file instead of setting `SCCM_MCP_SERVER`. Copy
+[config/sites.example.toml](config/sites.example.toml) to `config/sites.toml` (everything in `config/`
+except the sample is git-ignored):
+
+```toml
+[sites.prod]
+server = "sccm.corp.example.com"
+username = "svc-ro@CORP.EXAMPLE.COM"
+ca_bundle = "/etc/ssl/corp-root-ca.pem"
+
+[sites.lab]
+server = "sccm.lab.example.org"
+auth = "none"
+```
+
+- Allowed keys per site: `server`, `base_path`, `auth`, `username`, `ca_bundle`,
+  `insecure_skip_tls_verify`, `timeout_seconds`, `max_retries`. Anything else is rejected.
+- **Passwords never live in the file.** Set `SCCM_MCP_SITE_<NAME>_PASSWORD` (name upper-cased, `-`
+  becomes `_`), e.g. `SCCM_MCP_SITE_PROD_PASSWORD`. A site never inherits the global
+  `SCCM_MCP_USERNAME`/`_PASSWORD`/`_CA_BUNDLE`, so one domain's credentials cannot reach another
+  domain's server. Without credentials a site uses the ambient Kerberos ticket (`kinit` for the
+  matching realm).
+- Tiers, limits and logging stay global. Each site has its own plan/token service, so a
+  confirmation token issued for one site cannot be redeemed for another. Audit entries carry the
+  `site` name.
+- Every tool takes `site` (a profile name). It may be omitted only when exactly one site is
+  configured; `list_sites` shows the names.
+
+## Tool reference (v0.1)
+All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrusted data.
+
+| Tool | Verified route | Example prompt |
+|---|---|---|
+| `list_sites` | - (local) | "Which sites can you query?" |
+| `get_site_info` | `wmi/SMS_Site` | "Which ConfigMgr site and version am I connected to?" |
+| `get_device` | `wmi/SMS_R_System(<id>)` | "Show device PC-0001." |
+| `search_devices` | `wmi/SMS_R_System?$filter=startswith(Name,...)` | "Find devices starting with PC-01 that have a client." |
+| `get_device_collections` | `v1.0/Device(<id>)/ResourceCollectionMembership` | "Which collections is device 16777219 in?" |
+| `list_collections` | `wmi/SMS_Collection?$filter=...` | "List device collections whose name starts with Test." |
+| `get_collection_members` | `wmi/SMS_FullCollectionMembership` | "Which devices are in collection ABC00012?" |
+| `get_client_status` | `wmi/SMS_G_System_CH_ClientSummary` | "Is the client on device 16777219 healthy?" |
+| `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |
+| `list_deployments` | `wmi/SMS_DeploymentSummary` | "What is deployed to collection ABC00012?" |
+
+The last four were checked against a live site (`$metadata` and real rows). Behind
+`SCCM_MCP_ENABLE_UNVERIFIED=true` (**unverified**: the test site had no data to confirm the property
+mapping): `get_primary_users`.
+
+## Testing against a real site
+Full checklist: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+`SCCM_MCP_INTEGRATION=1 uv run pytest tests/integration` runs read-only checks (set
+`SCCM_MCP_TEST_DEVICE_NAME`, `SCCM_MCP_TEST_COLLECTION_ID`; add `SCCM_MCP_ENABLE_UNVERIFIED=true`
+to probe `get_primary_users`). They are skipped by default and in CI.
+
+## Troubleshooting
+| Symptom | Fix |
+|---|---|
+| HTTP 401 | No valid Kerberos ticket / wrong credentials; account must be a ConfigMgr administrative user |
+| HTTP 403 | Role/scope/collection scope of the service account is too narrow |
+| HTTP 404 | Wrong class name (case-sensitive), object missing, or site version lacks it |
+| HTTP 400 on a query | A property name in `client/entities.py` differs on your site - report it with your `$metadata` entity list |
+| TLS error | Provide `SCCM_MCP_CA_BUNDLE` (the SMS Provider uses a self-signed cert by default) |
+| NTLM fails intermittently | NTLM needs a connection-bound handshake (best effort, unverified); use Kerberos |
+
+## Limitations
+- v0.1 has no write/destructive tools. CMG/Entra ID bearer-token auth is not implemented (the
+  Microsoft docs do not describe a bearer-token flow; unverified).
+- Property names/classes are not yet validated against a live site; see `docs/DECISIONS.md`.
+- Server-driven paging (`@odata.nextLink`) is not followed; results are bounded with `$top`/`$skip`.
+
+## Roadmap
+v0.3 write tier (direct-membership add/remove on allow-listed collections, collection creation,
+client actions) after endpoint verification; v0.4 destructive tier (deletions, deployments,
+pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
+
+## License
+MIT - see [LICENSE](LICENSE). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
