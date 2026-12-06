@@ -1,5 +1,7 @@
 # sccm-mcp
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/nerodoc/sccm-mcp)](https://m8ven.ai/mcp/nerodoc/sccm-mcp?s=readme)
+
 An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant **inspect** (and, in
 later releases, carefully **manage**) a Microsoft Configuration Manager (SCCM / ConfigMgr / MECM)
 site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-class design goal.
