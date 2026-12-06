@@ -1,0 +1,158 @@
+"""Result models returned by the read tools (all values originate from ConfigMgr: untrusted)."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, ClassVar, Generic, TypeVar
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+
+T = TypeVar("T")
+MAX_STR = 500
+
+
+def _trunc(v: Any) -> Any:
+    if isinstance(v, str) and len(v) > MAX_STR:
+        return v[:MAX_STR] + "...[truncated]"
+    return v
+
+
+def _trunc_list(v: Any) -> Any:
+    if isinstance(v, list):
+        return [_trunc(x) for x in v[:20]]
+    return v
+
+
+Str = Annotated[str | None, BeforeValidator(_trunc)]
+StrList = Annotated[list[str] | None, BeforeValidator(_trunc_list)]
+
+
+class _Model(BaseModel):
+    """Fields declare the ConfigMgr property name as ``validation_alias``.
+
+    Pydantic would publish that alias as the *required* property of the MCP output schema, while
+    results are serialised under the snake_case field names, so the client's schema validation
+    would reject every result. Hence the aliases are moved into a before-validator.
+    """
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    _sccm_names: ClassVar[dict[str, str]] = {}
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        cls._sccm_names = {
+            f.validation_alias: n
+            for n, f in cls.model_fields.items()
+            if isinstance(f.validation_alias, str)
+        }
+        for f in cls.model_fields.values():
+            f.validation_alias = None
+        cls.model_rebuild(force=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _rename(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            return {cls._sccm_names.get(k, k): v for k, v in data.items()}
+        return data
+
+
+class Page(BaseModel, Generic[T]):
+    items: list[T]
+    count: int
+    offset: int
+    truncated: bool = Field(description="True if more results exist beyond this page.")
+    next_offset: int | None = None
+    notice: str | None = None
+
+
+class SiteInfo(_Model):
+    site_code: Str = Field(None, validation_alias="SiteCode")
+    site_name: Str = Field(None, validation_alias="SiteName")
+    server_name: Str = Field(None, validation_alias="ServerName")
+    version: Str = Field(None, validation_alias="Version")
+    build_number: int | None = Field(None, validation_alias="BuildNumber")
+
+
+class SiteRef(BaseModel):
+    name: str
+    server: str
+
+
+class Device(_Model):
+    resource_id: int = Field(validation_alias="ResourceId")
+    name: Str = Field(None, validation_alias="Name")
+    domain: Str = Field(None, validation_alias="ResourceDomainORWorkgroup")
+    has_client: bool | None = Field(None, validation_alias="Client")
+    active: bool | None = Field(None, validation_alias="Active")
+    client_version: Str = Field(None, validation_alias="ClientVersion")
+    operating_system: Str = Field(None, validation_alias="OperatingSystemNameandVersion")
+    last_logon_user: Str = Field(None, validation_alias="LastLogonUserName")
+    last_logon_timestamp: Str = Field(None, validation_alias="LastLogonTimestamp")
+    ip_addresses: StrList = Field(None, validation_alias="IPAddresses")
+    mac_addresses: StrList = Field(None, validation_alias="MACAddresses")
+    ad_site: Str = Field(None, validation_alias="ADSiteName")
+
+
+class Collection(_Model):
+    collection_id: str = Field(validation_alias="CollectionID")
+    name: Str = Field(None, validation_alias="Name")
+    comment: Str = Field(None, validation_alias="Comment")
+    collection_type: int | None = Field(
+        None, validation_alias="CollectionType", description="1=user, 2=device"
+    )
+    member_count: int | None = Field(None, validation_alias="MemberCount")
+    limiting_collection_id: Str = Field(None, validation_alias="LimitToCollectionID")
+    is_builtin: bool | None = Field(None, validation_alias="IsBuiltIn")
+
+
+class CollectionMember(_Model):
+    resource_id: int = Field(validation_alias="ResourceID")
+    name: Str = Field(None, validation_alias="Name")
+    domain: Str = Field(None, validation_alias="Domain")
+    is_client: bool | None = Field(None, validation_alias="IsClient")
+    is_active: bool | None = Field(None, validation_alias="IsActive")
+    client_version: Str = Field(None, validation_alias="ClientVersion")
+
+
+class ClientStatus(_Model):
+    resource_id: int = Field(validation_alias="ResourceID")
+    client_version: Str = None
+    active_status: int | None = Field(
+        None, validation_alias="ClientActiveStatus", description="1=active, 0=inactive"
+    )
+    last_active_time: Str = Field(None, validation_alias="LastActiveTime")
+    last_policy_request: Str = Field(None, validation_alias="LastPolicyRequest")
+    last_ddr: Str = Field(None, validation_alias="LastDDR")
+    last_hardware_scan: Str = Field(None, validation_alias="LastHardwareScan")
+    last_software_scan: Str = Field(None, validation_alias="LastSoftwareScan")
+
+
+class Application(_Model):
+    ci_id: int | None = Field(None, validation_alias="CI_ID")
+    name: Str = Field(None, validation_alias="LocalizedDisplayName")
+    version: Str = Field(None, validation_alias="SoftwareVersion")
+    is_expired: bool | None = Field(None, validation_alias="IsExpired")
+    is_enabled: bool | None = Field(None, validation_alias="IsEnabled")
+    deployments: int | None = Field(None, validation_alias="NumberOfDeployments")
+    devices_with_app: int | None = Field(None, validation_alias="NumberOfDevicesWithApp")
+    last_modified: Str = Field(None, validation_alias="DateLastModified")
+
+
+class Deployment(_Model):
+    deployment_id: Str = Field(None, validation_alias="DeploymentID")
+    software_name: Str = Field(None, validation_alias="SoftwareName")
+    collection_id: Str = Field(None, validation_alias="CollectionID")
+    collection_name: Str = Field(None, validation_alias="CollectionName")
+    feature_type: int | None = Field(None, validation_alias="FeatureType")
+    deployment_time: Str = Field(None, validation_alias="DeploymentTime")
+    targeted: int | None = Field(None, validation_alias="NumberTargeted")
+    success: int | None = Field(None, validation_alias="NumberSuccess")
+    errors: int | None = Field(None, validation_alias="NumberErrors")
+    in_progress: int | None = Field(None, validation_alias="NumberInProgress")
+
+
+class PrimaryUser(_Model):
+    user_name: Str = Field(None, validation_alias="UniqueUserName")
+    is_active: bool | None = Field(None, validation_alias="IsActive")
+    created: Str = Field(None, validation_alias="CreationTime")

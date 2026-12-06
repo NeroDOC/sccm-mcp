@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
+adheres to [Semantic Versioning](https://semver.org/).
+
+## [0.2.0] - 2026-12-04
+
+### Added
+- Multi-site (multi-domain) support: `SCCM_MCP_CONFIG` points at a TOML file of site profiles
+  (`server`, `username`, `ca_bundle`, ...). Passwords come only from
+  `SCCM_MCP_SITE_<NAME>_PASSWORD` and are never inherited between sites. All tools accept `site`;
+  new `list_sites` tool; audit entries carry the site name. Single-site setups are unchanged.
+- Negotiate authentication now sends TLS channel bindings (`tls-server-end-point`, RFC 5929), so
+  SMS Providers that enforce Extended Protection for Authentication accept Kerberos/NTLM; an
+  unauthenticated probe request is sent first to read the server certificate. `cryptography`
+  (already a dependency of `pyspnego`) is now imported directly.
+
+### Changed
+- `get_collection_members`, `get_client_status`, `list_applications` and `list_deployments` are
+  now regular read tools (verified against a live site: metadata, real rows, filters, paging).
+  Only `get_primary_users` stays behind `SCCM_MCP_ENABLE_UNVERIFIED` (no affinity data to check).
+
+### Fixed
+- TLS and CA bundle error messages name the site-level `ca_bundle` key as well as the env variable.
+- Unverified tools corrected against a live site's `$metadata`: client health uses
+  `SMS_G_System_CH_ClientSummary` (`LastHardwareScan`/`LastSoftwareScan`), collection members no
+  longer select the non-existent `ClientVersion`, and `get_primary_users` filters `IsActive eq true`
+  (a Boolean; AdminService answers type errors with HTTP 404).
+- Device and collection results failed MCP output-schema validation (`'ResourceId' is a required
+  property`) because the schema advertised the ConfigMgr property names instead of the returned
+  snake_case field names.
+- `get_device_collections` now reads the real collection ID from `SiteID` of the v1.0 `Collection`
+  entity (`CollectionID` is an internal integer there), verified against a live site.
+- `SCCM_MCP_LOG_LEVEL=DEBUG` no longer enables DEBUG output of `pyspnego`, `httpcore` and
+  `asyncio`, which could write authentication tokens to the log.
+
+## [0.1.0] - 2026-12-02
+
+### Added
+- Read tier: `get_site_info`, `get_device`, `search_devices`, `get_device_collections`,
+  `list_collections`; plus `get_collection_members`, `get_client_status`, `list_applications`,
+  `list_deployments`, `get_primary_users` behind `SCCM_MCP_ENABLE_UNVERIFIED`.
+- Safety framework: capability tiers (disabled tiers register no tools), GET-only `ReadClient`,
+  `WriteClient` constructed only when the write tier is on, plan/confirmation-token lifecycle,
+  collection allow-lists, protected built-in collections, blast-radius, rate and concurrency
+  limits, JSON-lines audit log with redaction.
+- Strict OData query builder (allow-listed fields, validated values, capped `$top`).
+- Negotiate (Kerberos/NTLM) authentication via `pyspnego`; TLS verification on by default.
+- Optional `kerberos` extra (`pip install "sccm-mcp[kerberos]"`) for ticket-based Kerberos on
+  Linux/macOS; CI runs on Ubuntu and macOS with the extra.
+- stdio transport; optional streamable-http bound to loopback by default.

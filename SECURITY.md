@@ -1,0 +1,44 @@
+# Security Policy
+
+## Reporting a vulnerability
+Please use GitHub's **private vulnerability reporting** for this repository
+(Security tab -> "Report a vulnerability"). Do not open public issues for vulnerabilities.
+Include the version, configuration (without secrets) and reproduction steps. We aim to acknowledge
+within 5 working days.
+
+## Threat model
+
+| Tier | Can | Cannot |
+|---|---|---|
+| `read` (default) | Issue GET requests to the AdminService and return bounded, shaped results. | Send any non-GET request: the `ReadClient` has no write methods and its httpx client rejects non-GET requests; no write client object exists unless the write tier is enabled. |
+| `write` (`SCCM_MCP_ENABLE_WRITE`) | Reversible, low-blast-radius changes, only via plan -> single-use token -> apply, within allow-lists and limits. | Delete objects, create/modify deployments, run scripts, touch built-in collections (unless explicitly allow-listed by ID). |
+| `destructive` (`..._DESTRUCTIVE`, needs write) | Deletions/deployments/approved scripts, same plan/confirm gate. | Run arbitrary PowerShell (out of scope), change site configuration. |
+
+*v0.1 ships the full framework but registers no write/destructive tools yet.*
+
+## Trust assumptions
+- The operating system account / Kerberos identity running the server is trusted; the server can do
+  whatever that ConfigMgr account's roles allow. Use **separate least-privilege service accounts per
+  tier** (see README).
+- The MCP client/host is trusted to show tool calls to the human. Tool annotations are hints only.
+- stdio transport is local-only. The streamable-http transport has **no built-in authentication**: it
+  binds to loopback by default and refuses other addresses unless
+  `SCCM_MCP_ALLOW_REMOTE_HTTP=true`; if you expose it, put an authenticating reverse proxy in front.
+- The AdminService TLS certificate is verified by default. Disabling verification is explicit,
+  logged loudly, and for labs only.
+
+## Prompt injection
+Everything returned by ConfigMgr (device/collection names, comments, descriptions, user names) is
+**untrusted input to the LLM** and may contain instructions written by an attacker. Mitigations:
+- Tool results are returned as plain data; they never alter server behaviour or configuration.
+- Write targets are never taken from free text: they come only from IDs/names that the server
+  resolves and shows in the plan, and a confirmation token binds the exact plan (hash of tool,
+  parameters and resolved targets). If anything differs at apply time the call is refused.
+- Server instructions tell the model to treat tool output as data. This reduces but cannot
+  eliminate risk; keep a human in the loop for write/destructive calls.
+
+## Other controls
+OData injection prevention (typed clauses, allow-listed fields, strict value charset, capped `$top`),
+secrets never logged or returned (`SecretStr`, audit redaction), logs on stderr only (stdout is the
+MCP channel), append-only JSONL audit log of every write/destructive call, rate and concurrency
+limits, no redirects followed, retries only for idempotent GETs.

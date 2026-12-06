@@ -14,3 +14,7 @@ build/
 *.egg-info/
 audit*.jsonl
 .DS_Store
+
+# Local configs: everything in config/ except the sample
+config/*
+!config/sites.example.toml
