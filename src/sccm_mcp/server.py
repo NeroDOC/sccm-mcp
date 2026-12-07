@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import logging
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
@@ -92,6 +93,9 @@ def build_contexts(settings: Settings) -> AppContext:
     return primary
 
 
+log = logging.getLogger("sccm_mcp")
+
+
 def build_server(
     settings: Settings,
     *,
@@ -119,12 +123,48 @@ def build_server(
         port=settings.http_port,
         log_level=settings.log_level,
     )
-    active = enabled_tiers(settings)
+    pool = list(ctx.sites.values()) or [ctx]
+    # A tier is active if any site enables it; each site still enforces its own tiers at runtime.
+    active = frozenset().union(*(enabled_tiers(c.settings) for c in pool))
+    _check_tool_filters(settings, ctx, regs)
+    for c in pool:
+        tiers = ", ".join(sorted(t.value for t in enabled_tiers(c.settings)))
+        log.info("site %s: tiers %s", c.name, tiers)
+        if c.settings.enable_write:
+            log.warning("Site %s: write tier enabled; it can change production data.", c.name)
+        if c.settings.enable_destructive:
+            log.warning("Site %s: DESTRUCTIVE tier enabled (deletions possible).", c.name)
     for tier in (Tier.READ, Tier.WRITE, Tier.DESTRUCTIVE):  # fixed order, only enabled ones
         if tier in active:
             regs[tier](mcp, ctx)
     _forbid_unknown_arguments(mcp)
     return mcp
+
+
+def _check_tool_filters(
+    settings: Settings, ctx: AppContext, regs: Mapping[Tier, Registrar]
+) -> None:
+    """A typo in enabled_tools/disabled_tools must not silently leave a tool exposed."""
+    if not (settings.enabled_tools or settings.disabled_tools):
+        return
+    everything = settings.model_copy(
+        update={
+            "enable_write": True,
+            "enable_destructive": True,
+            "enable_unverified": True,
+            "enabled_tools": [],
+            "disabled_tools": [],
+        }
+    )
+    scratch: FastMCP[Any] = FastMCP("catalogue")
+    for tier in (Tier.READ, Tier.WRITE, Tier.DESTRUCTIVE):
+        regs[tier](scratch, dataclasses.replace(ctx, settings=everything))
+    known = {t.name for t in scratch._tool_manager.list_tools()}
+    if unknown := (set(settings.enabled_tools) | set(settings.disabled_tools)) - known:
+        raise ConfigError(
+            f"Unknown tool name(s) in SCCM_MCP_ENABLED_TOOLS / _DISABLED_TOOLS: {sorted(unknown)}. "
+            f"Known tools: {', '.join(sorted(known))}."
+        )
 
 
 def _forbid_unknown_arguments(mcp: FastMCP[Any]) -> None:
@@ -154,18 +194,11 @@ def main(argv: list[str] | None = None) -> None:
         print(exc, file=sys.stderr)
         raise SystemExit(2) from None
     configure_logging(settings)
-    log = logging.getLogger("sccm_mcp")
-    log.info("sccm-mcp %s starting; active tiers: %s", __version__, ", ".join(settings.tier_names))
+    log.info("sccm-mcp %s starting", __version__)
     if settings.config is not None:
         log.info("multi-site configuration: %s", settings.config)
     if settings.enable_unverified:
         log.warning("UNVERIFIED tools are enabled (SCCM_MCP_ENABLE_UNVERIFIED=true).")
-    if settings.enable_write:
-        log.warning("Write tier enabled: this server can change production ConfigMgr data.")
-    if settings.enable_destructive:
-        log.warning(
-            "DESTRUCTIVE tier enabled: deletions/deployments are possible after confirmation."
-        )
     build_server(settings).run(transport=settings.transport)
 
 

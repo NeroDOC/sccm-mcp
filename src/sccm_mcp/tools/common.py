@@ -81,7 +81,9 @@ def register_tool(
 
     def deco(fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
         wrapped = guarded(fn)
-        if verified or ctx.settings.enable_unverified:
+        cfg = ctx.settings
+        listed = not cfg.enabled_tools or name in cfg.enabled_tools
+        if (verified or cfg.enable_unverified) and listed and name not in cfg.disabled_tools:
             desc = (fn.__doc__ or "").strip()
             if not verified:
                 desc += "\n\n[UNVERIFIED: endpoint not yet confirmed against Microsoft docs.]"

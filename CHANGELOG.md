@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-07
+
+### Added
+- Operator controls. In `sites.toml` each site may override `enable_write`, `enable_destructive`,
+  `max_targets`, `allowed_collection_ids` and `allowed_collection_prefixes` (default: the global
+  value). A tier's tools are registered if any site enables it; each site enforces its own tier and
+  limits when a tool is called.
+- `SCCM_MCP_ENABLED_TOOLS` (allow-list) and `SCCM_MCP_DISABLED_TOOLS` (deny-list, wins) filter
+  individual tools. An unknown tool name stops the server at start-up, so a typo cannot leave a
+  tool exposed.
+
+### Changed
+- Start-up logging reports the active tiers per site instead of only the global ones.
+
 ## [0.3.2] - 2026-12-07
 
 ### Fixed
