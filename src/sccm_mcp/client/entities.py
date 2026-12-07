@@ -51,6 +51,7 @@ COLLECTION = Entity(
             "MemberCount",
             "LimitToCollectionID",
             "IsBuiltIn",
+            "FullEvaluationLastRefreshTime",
         }
     ),
 )

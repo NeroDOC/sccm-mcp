@@ -104,6 +104,7 @@ class Collection(_Model):
     member_count: int | None = Field(None, validation_alias="MemberCount")
     limiting_collection_id: Str = Field(None, validation_alias="LimitToCollectionID")
     is_builtin: bool | None = Field(None, validation_alias="IsBuiltIn")
+    last_refresh_time: Str = Field(None, validation_alias="FullEvaluationLastRefreshTime")
 
 
 class CollectionMember(_Model):
