@@ -222,6 +222,30 @@ class Reader:
             ent.DEPLOYMENT, Deployment, where=where, limit=limit, offset=offset
         )
 
+    async def get_collection(self, collection_id: str) -> Collection:
+        page = await self._query(
+            ent.COLLECTION,
+            Collection,
+            where=[Eq("CollectionID", validate_collection_id(collection_id))],
+            limit=1,
+        )
+        if not page.items:
+            raise NotFoundError(f"No collection with ID {collection_id}.")
+        return page.items[0]
+
+    async def members_among(self, collection_id: str, resource_ids: list[int]) -> set[int]:
+        """Which of ``resource_ids`` are currently members (one small query per ID)."""
+        found: set[int] = set()
+        for rid in resource_ids:
+            where: list[Clause] = [
+                Eq("CollectionID", validate_collection_id(collection_id)),
+                Eq("ResourceID", validate_id(rid)),
+            ]
+            page = await self._query(ent.COLLECTION_MEMBER, CollectionMember, where=where, limit=1)
+            if page.items:
+                found.add(rid)
+        return found
+
     async def get_primary_users(self, resource_id: int) -> list[PrimaryUser]:
         rid = validate_id(resource_id)
         ce = ent.COMBINED_DEVICE

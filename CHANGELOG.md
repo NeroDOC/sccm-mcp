@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-07
+
+### Added
+- First write-tier tools: `plan_add_collection_members` / `apply_add_collection_members` and
+  `plan_remove_collection_members` / `apply_remove_collection_members` (direct membership rules on
+  device collections, via `SMS_Collection.AddMembershipRules` / `DeleteMembershipRules`, confirmed
+  in `$metadata` of two sites). Every change is plan -> single-use confirmation token -> apply, with
+  `dry_run`, the collection allow-list / built-in protection, the `MAX_TARGETS` limit (checked before
+  any lookup), audit records and a read-back of the resulting membership.
+- These tools are registered only with `SCCM_MCP_ENABLE_WRITE=true` **and**
+  `SCCM_MCP_ENABLE_UNVERIFIED=true`: the request body is not yet confirmed on a live site. Validate
+  on a test collection first.
+- `Reader.get_collection` and `Reader.members_among`.
+
 ## [0.2.3] - 2026-12-07
 
 ### Fixed
