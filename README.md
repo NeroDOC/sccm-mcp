@@ -15,7 +15,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 | Tier | Enabled by | Status |
 |---|---|---|
 | `read` | default | **v0.1** - queries, inventory, status |
-| `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members` (also need `SCCM_MCP_ENABLE_UNVERIFIED=true` until verified live) |
+| `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members` |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, tools planned for v0.4 |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
@@ -122,8 +122,6 @@ claude mcp add sccm -e SCCM_MCP_SERVER=sccm.example.com -e SCCM_MCP_CA_BUNDLE=/p
   -- uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp
 ```
 ### Enabling the write tier safely (v0.3+)
-The membership tools are not yet verified on a live site, so they also need
-`SCCM_MCP_ENABLE_UNVERIFIED=true`.
 Use a **separate** server entry and a different service account, scope it, and audit it:
 add `SCCM_MCP_ENABLE_WRITE=true`, `SCCM_MCP_ALLOWED_COLLECTION_PREFIXES=Test - `,
 `SCCM_MCP_MAX_TARGETS=5`, `SCCM_MCP_AUDIT_LOG_PATH=/var/log/sccm-mcp/audit.jsonl`. Validate on a
@@ -245,7 +243,7 @@ Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/
 - Server-driven paging (`@odata.nextLink`) is not followed; results are bounded with `$top`/`$skip`.
 
 ## Roadmap
-v0.3 write tier: direct-membership add/remove is in (pending live verification); collection
+v0.3 write tier: direct-membership add/remove is in (verified on one live site); collection
 creation and client actions follow; v0.4 destructive tier (deletions, deployments,
 pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
 
