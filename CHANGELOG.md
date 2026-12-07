@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-07
+
+### Fixed
+- `plan_remove_collection_members` now reads the collection's membership rules and refuses, at plan
+  time, devices that have no direct rule (not members, or members through a query/include rule).
+  Before, this only failed at apply with HTTP 500 "Collection Rule Not Found".
+  `plan_add_collection_members` warns when a direct rule already exists or the device is already a
+  member through another rule. Verified read-only on a live site.
+
 ## [0.3.1] - 2026-12-07
 
 ### Fixed

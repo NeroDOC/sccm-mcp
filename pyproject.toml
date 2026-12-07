@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sccm-mcp"
-version = "0.3.1"
+version = "0.3.2"
 description = "MCP server for Microsoft Configuration Manager (SCCM/ConfigMgr/MECM) via the AdminService, with tiered, plan/confirm-gated write access."
 readme = "README.md"
 license = { text = "MIT" }

@@ -25,6 +25,7 @@ class Membership:
     action: str  # AdminService action on SMS_Collection (singular: one rule per call)
     verb: str  # "add" / "remove"
     expect_member: bool  # state each target must be in after a successful apply
+    needs_direct_rule: bool = False  # removal only works on direct rules
 
     def __init__(self, ctx: AppContext) -> None:
         self.ctx = ctx
@@ -46,12 +47,33 @@ class Membership:
             CollectionRef(coll.collection_id, coll.name or "", coll.is_builtin)
         )
         devices = [await ctx.reader.get_device(resource_id=i) for i in params["resource_ids"]]
-        members = await ctx.reader.members_among(coll.collection_id, params["resource_ids"])
-        warnings = [
-            f"{d.name} ({d.resource_id}) is {'already' if self.expect_member else 'not'} a member."
-            for d in devices
-            if (d.resource_id in members) == self.expect_member
-        ]
+        rules = await ctx.reader.collection_rules(coll.collection_id)
+        direct = {
+            r.get("ResourceID")
+            for r in rules
+            if str(r.get("@odata.type", "")).endswith("SMS_CollectionRuleDirect")
+        }
+        no_rule = [d for d in devices if d.resource_id not in direct]
+        warnings: list[str] = []
+        if self.needs_direct_rule and no_rule:
+            names = ", ".join(f"{d.name} ({d.resource_id})" for d in no_rule)
+            raise ValidationFailure(
+                f"No direct membership rule in {coll.collection_id} for: {names}. They are not "
+                "members, or are members through a query/include rule; this tool only removes "
+                "direct rules."
+            )
+        if not self.needs_direct_rule:
+            warnings = [
+                f"{d.name} ({d.resource_id}) already has a direct rule."
+                for d in devices
+                if d.resource_id in direct
+            ]
+            members = await ctx.reader.members_among(coll.collection_id, params["resource_ids"])
+            warnings += [
+                f"{d.name} ({d.resource_id}) is already a member through another rule."
+                for d in no_rule
+                if d.resource_id in members
+            ]
         targets = [{"resource_id": d.resource_id, "name": d.name} for d in devices]
         summary = (
             f"{self.verb.capitalize()} {len(targets)} device(s) "
@@ -110,3 +132,4 @@ class RemoveMembers(Membership):
         "remove",
         False,
     )
+    needs_direct_rule = True

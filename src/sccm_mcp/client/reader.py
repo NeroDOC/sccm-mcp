@@ -233,6 +233,13 @@ class Reader:
             raise NotFoundError(f"No collection with ID {collection_id}.")
         return page.items[0]
 
+    async def collection_rules(self, collection_id: str) -> list[dict[str, Any]]:
+        """Membership rules of a collection (lazy property; only this URL form returns it)."""
+        cid = validate_collection_id(collection_id)
+        rows = _rows(await self._c.get(f"wmi/SMS_Collection('{cid}')/CollectionRules", {}))
+        rules = rows[0].get("CollectionRules") if rows else None
+        return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
+
     async def members_among(self, collection_id: str, resource_ids: list[int]) -> set[int]:
         """Which of ``resource_ids`` are currently members (one small query per ID)."""
         found: set[int] = set()
