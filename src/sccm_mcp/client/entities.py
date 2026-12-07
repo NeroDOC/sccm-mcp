@@ -115,9 +115,8 @@ DEPLOYMENT = Entity(
         }
     ),
 )
-# --- UNVERIFIED: no affinity rows on the test site, property mapping never seen on real data ---
-USER_MACHINE_RELATION = Entity(
-    "wmi/SMS_UserMachineRelationship",
-    frozenset({"ResourceID", "UniqueUserName", "IsActive", "Types", "CreationTime"}),
-    verified=False,
+# Verified on two live sites: the console's "Primary User(s)" column is PrimaryUser here
+# (comma-separated DOMAIN\user). SMS_UserMachineRelationship returns no rows via AdminService.
+COMBINED_DEVICE = Entity(
+    "wmi/SMS_CombinedDeviceResources", frozenset({"ResourceID", "PrimaryUser"})
 )

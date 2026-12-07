@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-07
+
+### Fixed
+- `get_primary_users` always returned an empty list: `SMS_UserMachineRelationship` returns no
+  rows through AdminService. It now reads `PrimaryUser` from `SMS_CombinedDeviceResources` (the
+  console's "Primary User(s)" column, comma-separated) and returns one entry per user. A device
+  with no primary user gives an empty list; an unknown ResourceID reports "No device". The tool is
+  verified on two live sites and is now registered by default (11 default tools); the output no
+  longer has `is_active`/`created`. `SCCM_MCP_ENABLE_UNVERIFIED` currently gates no tool.
+
 ## [0.2.2] - 2026-12-06
 
 ### Changed

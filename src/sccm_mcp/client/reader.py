@@ -223,11 +223,17 @@ class Reader:
         )
 
     async def get_primary_users(self, resource_id: int) -> list[PrimaryUser]:
-        where: list[Clause] = [Eq("ResourceID", validate_id(resource_id)), Eq("IsActive", True)]
-        page = await self._query(
-            ent.USER_MACHINE_RELATION, PrimaryUser, where=where, limit=self._s.max_page_size
+        rid = validate_id(resource_id)
+        ce = ent.COMBINED_DEVICE
+        data = await self._c.get(
+            ce.path,
+            build_params(ce, select=sorted(ce.fields), where=[Eq("ResourceID", rid)], top=1),
         )
-        return page.items
+        rows = _rows(data)
+        if not rows:
+            raise NotFoundError(f"No device with ID {rid}.")
+        raw = rows[0].get("PrimaryUser") or ""
+        return [PrimaryUser(user_name=u.strip()) for u in str(raw).split(",") if u.strip()]
 
 
 def _rows(data: Any) -> list[dict[str, Any]]:
