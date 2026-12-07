@@ -15,7 +15,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 | Tier | Enabled by | Status |
 |---|---|---|
 | `read` | default | **v0.1** - queries, inventory, status |
-| `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members` |
+| `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members`, `plan_/apply_refresh_collection` |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, tools planned for v0.4 |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers

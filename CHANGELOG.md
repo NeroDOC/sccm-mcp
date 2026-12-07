@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-07
+
+### Added
+- `plan_refresh_collection` / `apply_refresh_collection`: request an immediate membership
+  re-evaluation of a collection (`SMS_Collection.RequestRefresh`), optionally including collections
+  limited to it. Same plan -> token -> apply flow, allow-list and built-in protection as the
+  membership tools. Verified live (the collection's last full evaluation time moved).
+- Collections now report `last_refresh_time` (full evaluation time).
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
