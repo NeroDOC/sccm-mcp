@@ -24,6 +24,7 @@ READ_TOOLS = {
     "list_applications",
     "list_deployments",
     "list_sites",
+    "get_primary_users",
 }
 
 

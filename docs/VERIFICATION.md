@@ -34,8 +34,7 @@ Use a dedicated test collection and 1-2 test devices.
 - [ ] `get_client_status` - `SMS_G_System_CH_ClientSummary`
 - [ ] `list_applications` - `SMS_ApplicationLatest`
 - [ ] `list_deployments` - `SMS_DeploymentSummary`
-- [ ] `get_primary_users` - `SMS_UserMachineRelationship`
-- [ ] `get_primary_users` (only with `SCCM_MCP_ENABLE_UNVERIFIED=true`; needs a device that has a primary user) - `SMS_UserMachineRelationship`
+- [ ] `get_primary_users` - `SMS_CombinedDeviceResources.PrimaryUser` (try a device that has one and one that has none)
 Record per tool: works / 404 (class name) / 400 (property name).
 
 ## E2. Multiple sites (only with `SCCM_MCP_CONFIG`)
@@ -44,7 +43,7 @@ Record per tool: works / 404 (class name) / 400 (property name).
 - [ ] A site without its `SCCM_MCP_SITE_<NAME>_PASSWORD` does not fall back to another site's credentials.
 
 ## F. Safety properties (no site needed, quick sanity)
-- [ ] MCP Inspector lists exactly the 10 default tools (`list_sites` included, no `get_primary_users`), all `readOnlyHint=true`.
+- [ ] MCP Inspector lists exactly the 11 default tools (`list_sites` included), all `readOnlyHint=true`.
 - [ ] Unknown argument (e.g. `{"evil":1}`) is rejected.
 - [ ] A name containing a quote (`x' or 1 eq 1`) is rejected before any request is sent.
 - [ ] With `SCCM_MCP_ENABLE_WRITE=true` the server logs a warning (v0.1 still registers no write tools).

@@ -12,7 +12,7 @@ Microsoft documents it (`ResourceCollectionMembership`, CMPivot). Source: Micros
 | Property names in `client/entities.py` | from SDK class docs; the ones of the promoted entities (below) were corrected against a live `$metadata` |
 | `contains()` filter, `$top`, `$skip`, `@odata.nextLink` | standard OData; **unverified** on AdminService |
 | `SMS_FullCollectionMembership`, `SMS_G_System_CH_ClientSummary` (not `SMS_CH_ClientSummary`), `SMS_ApplicationLatest`, `SMS_DeploymentSummary` | verified on a live site (metadata + real rows); exposed by default |
-| `SMS_UserMachineRelationship` | query accepted, but no rows on the test site: **unverified**, gated by `SCCM_MCP_ENABLE_UNVERIFIED` |
+| `SMS_CombinedDeviceResources.PrimaryUser` | verified on two live sites; it is the console's "Primary User(s)" column (comma-separated). `SMS_UserMachineRelationship` is not used: it returns no rows via AdminService even where the console shows primary users |
 | AddMembershipRule(s), SMS_ClientOperation.InitiateClientOperationEx, RunScript, maintenance mode, deployments, create collection, delete device, primary-user affinity writes | **unverified**, no tool shipped |
 | CMPivot `POST .../AdminService.RunCMPivot` + `GET ...CMPivotResult(OperationId=...)` | verified, but POST => not in the read tier (deferred) |
 | Entra bearer-token access via CMG | not documented; not implemented |

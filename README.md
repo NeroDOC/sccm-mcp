@@ -92,7 +92,7 @@ All via environment variables (`.env` is for local development only; see `.env.e
 | `SCCM_MCP_CA_BUNDLE` | - | PEM with the CA that signed the SMS Provider certificate |
 | `SCCM_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Lab only; logs a loud warning |
 | `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write) |
-| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose read tools whose endpoint is not yet verified (currently `get_primary_users`) |
+| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose read tools whose endpoint is not yet verified (currently none) |
 | `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write operation |
 | `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
 | `SCCM_MCP_ALLOWED_COLLECTION_IDS` / `_PREFIXES` | - | Comma-separated allow-lists for modifiable collections |
@@ -213,17 +213,18 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `get_client_status` | `wmi/SMS_G_System_CH_ClientSummary` | "Is the client on device 16777219 healthy?" |
 | `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |
 | `list_deployments` | `wmi/SMS_DeploymentSummary` | "What is deployed to collection ABC00012?" |
+| `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
-The last four were checked against a live site (`$metadata` and real rows). Behind
-`SCCM_MCP_ENABLE_UNVERIFIED=true` (**unverified**: the test site had no data to confirm the property
-mapping): `get_primary_users`.
+All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`
+reads the same value as the console's "Primary User(s)" column (it can hold several users).
+Tools whose endpoint is not yet verified would be hidden behind `SCCM_MCP_ENABLE_UNVERIFIED=true`;
+there are currently none.
 
 ## Testing against a real site
 Full checklist: [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
 `SCCM_MCP_INTEGRATION=1 uv run pytest tests/integration` runs read-only checks (set
-`SCCM_MCP_TEST_DEVICE_NAME`, `SCCM_MCP_TEST_COLLECTION_ID`; add `SCCM_MCP_ENABLE_UNVERIFIED=true`
-to probe `get_primary_users`). They are skipped by default and in CI.
+`SCCM_MCP_TEST_DEVICE_NAME`, `SCCM_MCP_TEST_COLLECTION_ID`). They are skipped by default and in CI.
 
 ## Troubleshooting
 | Symptom | Fix |

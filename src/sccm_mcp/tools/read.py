@@ -162,16 +162,9 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
             collection_id=collection_id, limit=limit, offset=offset
         )
 
-    # Unverified: the query is accepted, but the test site has no user-device affinity rows, so
-    # the property mapping was never seen on real data. Registered only with ENABLE_UNVERIFIED.
     @register_tool(
-        mcp,
-        ctx,
-        name="get_primary_users",
-        title="Get primary users",
-        annotations=READ_ONLY,
-        verified=False,
+        mcp, ctx, name="get_primary_users", title="Get primary users", annotations=READ_ONLY
     )
     async def get_primary_users(resource_id: ResourceId, site: Site = None) -> list[PrimaryUser]:
-        """List the active primary users (user-device affinity) of a device."""
+        """List the primary users (user-device affinity) of a device, as shown in the console."""
         return await ctx.site(site).reader.get_primary_users(resource_id)
