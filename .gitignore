@@ -18,3 +18,4 @@ audit*.jsonl
 # Local configs: everything in config/ except the sample
 config/*
 !config/sites.example.toml
+.claude/
