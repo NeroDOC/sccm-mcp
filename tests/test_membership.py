@@ -21,7 +21,6 @@ ARGS = {"collection_id": CID, "resource_ids": [DEVICE["ResourceId"]]}
 def serve(tmp_path: Path, **kw: Any) -> Any:
     s = make_settings(
         enable_write=True,
-        enable_unverified=True,
         audit_log_path=tmp_path / "a.jsonl",
         allowed_collection_ids=[CID],
         **kw,
@@ -49,7 +48,7 @@ def routes(api: respx.MockRouter) -> dict[str, Any]:
         "coll": api.get("/wmi/SMS_Collection").respond(json={"value": [COLLECTION]}),
         "dev": api.get(url__regex=r".*SMS_R_System\(\d+\)").respond(json=DEVICE),
         "members": api.get("/wmi/SMS_FullCollectionMembership").mock(side_effect=members),
-        "post": api.post(url__regex=r".*AdminService\.(Add|Delete)MembershipRules").mock(
+        "post": api.post(url__regex=r".*AdminService\.(Add|Delete)MembershipRule").mock(
             side_effect=post
         ),
     }
@@ -73,17 +72,15 @@ async def test_add_flow_plan_then_apply(tmp_path: Path, routes: dict[str, Any]) 
     assert res["applied"] and routes["post"].call_count == 1
     req = routes["post"].calls.last.request
     assert urlpath(routes["post"]).endswith(
-        f"SMS_Collection('{CID}')/AdminService.AddMembershipRules"
+        f"SMS_Collection('{CID}')/AdminService.AddMembershipRule"
     )
     assert json.loads(req.content) == {
-        "collectionRules": [
-            {
-                "@odata.type": "#AdminService.SMS_CollectionRuleDirect",
-                "ResourceClassName": "SMS_R_System",
-                "ResourceID": DEVICE["ResourceId"],
-                "RuleName": "PC-0001",
-            }
-        ]
+        "collectionRule": {
+            "@odata.type": "#AdminService.SMS_CollectionRuleDirect",
+            "ResourceClassName": "SMS_R_System",
+            "ResourceID": DEVICE["ResourceId"],
+            "RuleName": "PC-0001",
+        }
     }
     assert res["resulting_state"]["as_expected"] == [DEVICE["ResourceId"]]  # read back after POST
 
@@ -97,7 +94,7 @@ async def test_remove_uses_delete_action(tmp_path: Path, routes: dict[str, Any])
         "apply_remove_collection_members",
         {**ARGS, "confirm": True, "confirmation_token": plan["confirmation_token"]},
     )
-    assert urlpath(routes["post"]).endswith("AdminService.DeleteMembershipRules")
+    assert urlpath(routes["post"]).endswith("AdminService.DeleteMembershipRule")
 
 
 @pytest.mark.parametrize(
@@ -165,12 +162,11 @@ async def test_user_collection_refused(tmp_path: Path, api: respx.MockRouter) ->
         await call(serve(tmp_path), "plan_add_collection_members", ARGS)
 
 
-async def test_tools_hidden_without_write_or_unverified(api: respx.MockRouter) -> None:
-    for kw in ({}, {"enable_write": True}):
-        s = make_settings(**kw)
-        names = {t.name for t in await build_server(s, ctx=build_context(s)).list_tools()}
-        assert not any(n.startswith(("plan_", "apply_")) for n in names)
-    s = make_settings(enable_write=True, enable_unverified=True)
+async def test_tools_registered_only_with_write_tier(api: respx.MockRouter) -> None:
+    s = make_settings()
+    names = {t.name for t in await build_server(s, ctx=build_context(s)).list_tools()}
+    assert not any(n.startswith(("plan_", "apply_")) for n in names)
+    s = make_settings(enable_write=True)
     tools = {t.name: t for t in await build_server(s, ctx=build_context(s)).list_tools()}
     assert {n for n in tools if n.startswith(("plan_", "apply_"))} == {
         f"{p}_{o}_collection_members" for p in ("plan", "apply") for o in ("add", "remove")
