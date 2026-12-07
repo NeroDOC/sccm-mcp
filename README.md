@@ -91,7 +91,8 @@ All via environment variables (`.env` is for local development only; see `.env.e
 | `SCCM_MCP_USERNAME` / `_PASSWORD` | - | Explicit credentials; omit to use the ambient identity (recommended) |
 | `SCCM_MCP_CA_BUNDLE` | - | PEM with the CA that signed the SMS Provider certificate |
 | `SCCM_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Lab only; logs a loud warning |
-| `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write) |
+| `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write); per-site override in `sites.toml` |
+| `SCCM_MCP_ENABLED_TOOLS` / `_DISABLED_TOOLS` | empty | Comma-separated tool names. Enabled list empty = all tools of the active tiers; disabled always wins; an unknown name stops the server |
 | `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose read tools whose endpoint is not yet verified (currently none) |
 | `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write operation |
 | `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
@@ -121,6 +122,19 @@ All via environment variables (`.env` is for local development only; see `.env.e
 claude mcp add sccm -e SCCM_MCP_SERVER=sccm.example.com -e SCCM_MCP_CA_BUNDLE=/path/ca.pem \
   -- uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp
 ```
+### Restrictions are the operator's choice
+The server ships no opinion about which collections or tools you expose; you set the limits when you
+connect it:
+- **Per site** (`sites.toml`): `enable_write`, `enable_destructive`, `max_targets`,
+  `allowed_collection_ids`, `allowed_collection_prefixes`. A tier's tools are registered if any site
+  enables it, and every site enforces its own tier and limits at call time (a call against a
+  read-only site is refused).
+- **Per tool**: `SCCM_MCP_DISABLED_TOOLS=apply_remove_collection_members` hides a tool even when its
+  tier is on; `SCCM_MCP_ENABLED_TOOLS` is an allow-list. Disable the `plan_` and `apply_` tools of an
+  operation together.
+- **Account rights** in ConfigMgr remain the real boundary; these settings only narrow what the
+  server offers.
+
 ### Enabling the write tier safely (v0.3+)
 Use a **separate** server entry and a different service account, scope it, and audit it:
 add `SCCM_MCP_ENABLE_WRITE=true`, `SCCM_MCP_ALLOWED_COLLECTION_PREFIXES=Test - `,
