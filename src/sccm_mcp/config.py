@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     plan_ttl_seconds: int = Field(300, ge=30, le=3600)
     allowed_collection_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
     allowed_collection_prefixes: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # Tool filters (server-wide): names, e.g. "apply_remove_collection_members". Empty enabled_tools
+    # = every tool of the active tiers; disabled_tools always wins. Unknown names are an error.
+    enabled_tools: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    disabled_tools: Annotated[list[str], NoDecode] = Field(default_factory=list)
     write_rate_per_minute: int = Field(30, ge=1, le=600)
     max_concurrent_writes: int = Field(2, ge=1, le=10)
 
@@ -68,7 +72,11 @@ class Settings(BaseSettings):
     allow_remote_http: bool = False
 
     _split_ids = field_validator(
-        "allowed_collection_ids", "allowed_collection_prefixes", mode="before"
+        "allowed_collection_ids",
+        "allowed_collection_prefixes",
+        "enabled_tools",
+        "disabled_tools",
+        mode="before",
     )(_split_csv)
 
     @field_validator("server")

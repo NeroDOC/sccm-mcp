@@ -3,7 +3,8 @@
 Sites are declared in a TOML file (``SCCM_MCP_CONFIG``). Credentials are *never* read from the file
 and never inherited from the global settings: a site gets its password only from
 ``SCCM_MCP_SITE_<NAME>_PASSWORD``, so one domain's credentials cannot be sent to another's server.
-Tiers, limits and logging stay global.
+A site may also override its own tiers and write limits (``enable_write``, ``enable_destructive``,
+``max_targets``, ``allowed_collection_ids``/``_prefixes``); everything else stays global.
 """
 
 from __future__ import annotations
@@ -30,6 +31,11 @@ _SITE_KEYS = frozenset(
         "insecure_skip_tls_verify",
         "timeout_seconds",
         "max_retries",
+        "enable_write",
+        "enable_destructive",
+        "max_targets",
+        "allowed_collection_ids",
+        "allowed_collection_prefixes",
     }
 )
 _PER_SITE = ("server", "username", "password", "ca_bundle")  # reset, never inherited

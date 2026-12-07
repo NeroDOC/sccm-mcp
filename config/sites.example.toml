@@ -3,16 +3,24 @@
 # (name upper-cased, "-" becomes "_"), e.g. SCCM_MCP_SITE_PROD_PASSWORD.
 #
 # Allowed keys per site: server, base_path, auth, username, ca_bundle,
-# insecure_skip_tls_verify, timeout_seconds, max_retries.
+# insecure_skip_tls_verify, timeout_seconds, max_retries, and per-site restrictions:
+# enable_write, enable_destructive, max_targets, allowed_collection_ids,
+# allowed_collection_prefixes (each defaults to the global SCCM_MCP_* value).
 # Names: lowercase letters, digits, "_" and "-" (max 32).
 
 [sites.prod]
 server = "sccm.corp.example.com"          # SMS Provider FQDN, no scheme
 username = "svc-sccm-ro@CORP.EXAMPLE.COM"  # omit to use the ambient Kerberos ticket (kinit)
 ca_bundle = "/etc/ssl/corp-root-ca.pem"    # PEM of the CA that signed the SMS Provider certificate
+# prod stays read-only even if the server is started with SCCM_MCP_ENABLE_WRITE=true:
+enable_write = false
 
 [sites.lab]
 server = "sccm.lab.example.org"
 username = "svc-sccm-ro@LAB.EXAMPLE.ORG"
 ca_bundle = "/etc/ssl/lab-root-ca.pem"
 # timeout_seconds = 30
+# Writes are allowed here, but only on collections named "LAB ..." and at most 5 devices at a time:
+enable_write = true
+allowed_collection_prefixes = ["LAB "]
+max_targets = 5
