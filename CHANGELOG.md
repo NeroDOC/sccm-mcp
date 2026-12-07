@@ -13,6 +13,13 @@ adheres to [Semantic Versioning](https://semver.org/).
   `plan_add_collection_members` warns when a direct rule already exists or the device is already a
   member through another rule. Verified read-only on a live site.
 
+### Added
+- Membership plans now warn about side effects through other collections, using
+  `SMS_CollectionDependencies` and the collection's own Exclude rules: collections that are limited
+  to, include or exclude the target collection (and which devices would leave or may return to an
+  excluding collection), and devices that stay excluded despite a new direct rule. Verified
+  read-only on a live site, where adding a device to one collection removes it from another.
+
 ## [0.3.1] - 2026-12-07
 
 ### Fixed

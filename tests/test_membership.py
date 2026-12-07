@@ -61,6 +61,17 @@ def routes(api: respx.MockRouter) -> dict[str, Any]:
     return {
         "state": state,
         "coll": api.get("/wmi/SMS_Collection").respond(json={"value": [COLLECTION]}),
+        "deps": api.get("/wmi/SMS_CollectionDependencies").respond(
+            json={
+                "value": [
+                    {
+                        "SourceCollectionID": CID,
+                        "DependentCollectionID": "P0100099",
+                        "RelationshipType": 3,
+                    }
+                ]
+            }
+        ),
         "rules": api.get(f"/wmi/SMS_Collection('{CID}')/CollectionRules").mock(
             side_effect=rules_response
         ),
@@ -209,3 +220,15 @@ async def test_add_plan_warns_about_existing_direct_rule(
     routes["state"]["member"] = True
     plan = await call(serve(tmp_path), "plan_add_collection_members", ARGS)
     assert any("already has a direct rule" in w for w in plan["warnings"])
+
+
+async def test_plan_warns_about_collections_that_exclude_this_one(
+    tmp_path: Path, routes: dict[str, Any]
+) -> None:
+    routes["state"]["member"] = True  # the (mocked) membership read says the device is everywhere
+    plan = await call(serve(tmp_path), "plan_add_collection_members", ARGS)
+    assert any("excludes this collection" in w and "will leave it" in w for w in plan["warnings"])
+    plan = await call(serve(tmp_path), "plan_remove_collection_members", ARGS)
+    assert any(
+        "excludes this collection" in w and "may return to it" in w for w in plan["warnings"]
+    )

@@ -12,11 +12,13 @@ from typing import Any
 from sccm_mcp.client.odata import validate_collection_id, validate_id
 from sccm_mcp.context import AppContext
 from sccm_mcp.errors import AdminServiceError, ValidationFailure
+from sccm_mcp.models import Device
 from sccm_mcp.safety.plan import Plan
 from sccm_mcp.safety.policy import CollectionRef
 from sccm_mcp.safety.tiers import Tier
 
 DEVICE_COLLECTION = 2
+_MAX_RELATIONS = 10
 
 
 class Membership:
@@ -74,6 +76,7 @@ class Membership:
                 for d in no_rule
                 if d.resource_id in members
             ]
+        warnings += await self._relation_warnings(coll.collection_id, devices, rules)
         targets = [{"resource_id": d.resource_id, "name": d.name} for d in devices]
         summary = (
             f"{self.verb.capitalize()} {len(targets)} device(s) "
@@ -81,6 +84,41 @@ class Membership:
             "as direct members."
         )
         return Plan(self.name, params, targets, summary, warnings)
+
+    async def _relation_warnings(
+        self, cid: str, devices: list[Device], rules: list[dict[str, Any]]
+    ) -> list[str]:
+        """Side effects through other collections (Include/Exclude/limiting relations)."""
+        reader = self.ctx.reader
+        ids = [d.resource_id for d in devices]
+        names = {d.resource_id: d.name for d in devices}
+        adding = not self.needs_direct_rule
+        out: list[str] = []
+        for r in rules:
+            if (
+                str(r.get("@odata.type", "")).endswith("SMS_CollectionRuleExcludeCollection")
+                and adding
+            ):
+                ex = str(r.get("ExcludeCollectionID", ""))
+                stuck = sorted(await reader.members_among(ex, ids)) if ex else []
+                if stuck:
+                    who = ", ".join(str(names[i]) for i in stuck)
+                    out.append(
+                        f"{who}: member of {ex}, which this collection excludes - the direct rule will not make it a member."
+                    )
+        for dep_id, kind in (await reader.collection_dependents(cid))[:_MAX_RELATIONS]:
+            label = {1: "is limited to", 2: "includes", 3: "excludes"}.get(kind)
+            if label is None:
+                continue
+            dep = await reader.get_collection(dep_id)
+            line = f"Collection {dep.name!r} ({dep_id}) {label} this collection"
+            if kind == 3:
+                inside = sorted(await reader.members_among(dep_id, ids))
+                if inside:
+                    who = ", ".join(str(names[i]) for i in inside)
+                    line += f"; {who} {'will leave it' if adding else 'may return to it'}"
+            out.append(line + ".")
+        return out
 
     async def execute(self, plan: Plan) -> dict[str, Any]:
         cid = plan.params["collection_id"]
