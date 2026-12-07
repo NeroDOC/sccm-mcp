@@ -65,14 +65,11 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
             f"{doc} Requires confirm=true and the token from plan_{op_cls.name} "
             "(or dry_run=true to preview)."
         )
-        # verified=False: the request body is not yet confirmed on a live site.
         for fn, prefix, label, hint in (
             (plan, "plan_", f"Plan: {title}", PLAN),
             (apply, "apply_", title, apply_hint),
         ):
-            register_tool(
-                mcp, ctx, name=prefix + op_cls.name, title=label, annotations=hint, verified=False
-            )(fn)
+            register_tool(mcp, ctx, name=prefix + op_cls.name, title=label, annotations=hint)(fn)
 
     membership(
         AddMembers,

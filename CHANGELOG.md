@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-07
+
+### Fixed
+- Adding/removing collection members failed with HTTP 404: AdminService rejects the plural
+  `AddMembershipRules`/`DeleteMembershipRules` actions (collection-typed parameter). The tools now
+  send one `AddMembershipRule`/`DeleteMembershipRule` call per device; if a later device fails, the
+  error lists the devices already done.
+
+### Changed
+- The four membership tools are now verified on a live site (remove, then add, one device) and no
+  longer need `SCCM_MCP_ENABLE_UNVERIFIED`; `SCCM_MCP_ENABLE_WRITE` is enough. The site applies
+  membership changes with a delay of up to about a minute.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
