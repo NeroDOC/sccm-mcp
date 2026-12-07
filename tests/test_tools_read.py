@@ -128,14 +128,25 @@ async def test_get_is_retried_with_backoff(
     assert route.call_count == 2
 
 
-async def test_unverified_tools_gated(api: respx.MockRouter) -> None:
-    default = build_server(make_settings(), ctx=build_context(make_settings()))
-    names = {t.name for t in await default.list_tools()}
-    assert {"get_collection_members", "get_client_status", "list_applications"} <= names
-    assert "get_primary_users" not in names
-    s = make_settings(enable_unverified=True)
-    mcp = build_server(s, ctx=build_context(s))
-    assert "get_primary_users" in {t.name for t in await mcp.list_tools()}
+async def test_unverified_flag_gates_only_unverified_tools(api: respx.MockRouter) -> None:
+    from mcp.server.fastmcp import FastMCP
+
+    from sccm_mcp.tools.common import READ_ONLY, register_tool
+
+    for flag in (False, True):
+        s = make_settings(enable_unverified=flag)
+        probe = FastMCP("probe")
+
+        @register_tool(
+            probe, build_context(s), name="x", title="x", annotations=READ_ONLY, verified=False
+        )
+        async def x() -> str:
+            return "ok"
+
+        assert ("x" in {t.name for t in await probe.list_tools()}) is flag
+    mcp = build_server(make_settings(), ctx=build_context(make_settings()))
+    names = {t.name for t in await mcp.list_tools()}
+    assert {"get_collection_members", "get_client_status", "get_primary_users"} <= names
     api.get("/wmi/SMS_FullCollectionMembership").respond(
         json={
             "value": [{"CollectionID": "P0100012", "ResourceID": 1, "Name": "PC-1", "IsClient": 1}]
@@ -172,3 +183,28 @@ async def test_results_validate_against_published_output_schema(
     result = await server.call_tool("search_devices", {"name": "PC"})
     data = result[1] if isinstance(result, tuple) else result
     jsonschema.validate(data, schema)
+
+
+async def test_get_primary_users_splits_the_console_value(
+    server: Any, api: respx.MockRouter
+) -> None:
+    route = api.get("/wmi/SMS_CombinedDeviceResources").respond(
+        json={"value": [{"ResourceID": 7, "PrimaryUser": "zone3000\\marina.sv, ZONE3000\\ivan.p"}]}
+    )
+    out = await call(server, "get_primary_users", {"resource_id": 7})
+    assert [u["user_name"] for u in out] == ["zone3000\\marina.sv", "ZONE3000\\ivan.p"]
+    assert "ResourceID eq 7" in str(route.calls.last.request.url).replace("+", " ")
+
+
+async def test_get_primary_users_empty_and_unknown_device(
+    server: Any, api: respx.MockRouter
+) -> None:
+    api.get("/wmi/SMS_CombinedDeviceResources").mock(
+        side_effect=[
+            httpx.Response(200, json={"value": [{"ResourceID": 8, "PrimaryUser": None}]}),
+            httpx.Response(200, json={"value": []}),
+        ]
+    )
+    assert (await call(server, "get_primary_users", {"resource_id": 8})) == []
+    with pytest.raises(ToolError, match="No device"):
+        await call(server, "get_primary_users", {"resource_id": 9})

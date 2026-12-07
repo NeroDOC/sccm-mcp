@@ -153,6 +153,4 @@ class Deployment(_Model):
 
 
 class PrimaryUser(_Model):
-    user_name: Str = Field(None, validation_alias="UniqueUserName")
-    is_active: bool | None = Field(None, validation_alias="IsActive")
-    created: Str = Field(None, validation_alias="CreationTime")
+    user_name: Str = None  # DOMAIN\user
