@@ -23,7 +23,7 @@ are printed to stderr at startup. Every write/destructive operation is two-step:
 targets, counts, short-lived single-use `confirmation_token` bound to that exact plan) and then an
 *apply* call with `confirm=true` + the token. Blast-radius limits, built-in-collection protection,
 allow-lists, rate limits, read-back verification and an append-only audit log apply. See
-[SECURITY.md](SECURITY.md).
+[SECURITY.md](https://github.com/NeroDOC/sccm-mcp/blob/main/SECURITY.md).
 
 ## Features (v0.1)
 - Read tools with `readOnlyHint`/`idempotentHint` annotations, bounded paging with truncation notices.
@@ -223,7 +223,7 @@ Tools whose endpoint is not yet verified would be hidden behind `SCCM_MCP_ENABLE
 there are currently none.
 
 ## Testing against a real site
-Full checklist: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/main/docs/VERIFICATION.md).
 
 `SCCM_MCP_INTEGRATION=1 uv run pytest tests/integration` runs read-only checks (set
 `SCCM_MCP_TEST_DEVICE_NAME`, `SCCM_MCP_TEST_COLLECTION_ID`). They are skipped by default and in CI.
@@ -250,4 +250,4 @@ creation and client actions follow; v0.4 destructive tier (deletions, deployment
 pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
 
 ## License
-MIT - see [LICENSE](LICENSE). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
+MIT - see [LICENSE](LICENSE). Contributions: [CONTRIBUTING.md](https://github.com/NeroDOC/sccm-mcp/blob/main/CONTRIBUTING.md).

@@ -78,3 +78,6 @@ markers = ["integration: needs a real ConfigMgr site (SCCM_MCP_INTEGRATION=1)"]
 [tool.coverage.run]
 source = ["sccm_mcp"]
 branch = true
+
+[tool.hatch.build.targets.sdist]
+exclude = [".claude", ".github"]

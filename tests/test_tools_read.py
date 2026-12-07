@@ -189,10 +189,10 @@ async def test_get_primary_users_splits_the_console_value(
     server: Any, api: respx.MockRouter
 ) -> None:
     route = api.get("/wmi/SMS_CombinedDeviceResources").respond(
-        json={"value": [{"ResourceID": 7, "PrimaryUser": "zone3000\\marina.sv, ZONE3000\\ivan.p"}]}
+        json={"value": [{"ResourceID": 7, "PrimaryUser": "CONTOSO\\user.a, CONTOSO\\user.b"}]}
     )
     out = await call(server, "get_primary_users", {"resource_id": 7})
-    assert [u["user_name"] for u in out] == ["zone3000\\marina.sv", "ZONE3000\\ivan.p"]
+    assert [u["user_name"] for u in out] == ["CONTOSO\\user.a", "CONTOSO\\user.b"]
     assert "ResourceID eq 7" in str(route.calls.last.request.url).replace("+", " ")
 
 
