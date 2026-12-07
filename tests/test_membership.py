@@ -43,9 +43,38 @@ def routes(api: respx.MockRouter) -> dict[str, Any]:
         state["member"] = not state["member"]
         return httpx.Response(200, json={})
 
+    def rules_response(_: Any) -> Any:
+        import httpx
+
+        rules: list[dict[str, Any]] = [
+            {"@odata.type": "#AdminService.SMS_CollectionRuleIncludeCollection"}
+        ]
+        if state["member"]:
+            rules.append(
+                {
+                    "@odata.type": "#AdminService.SMS_CollectionRuleDirect",
+                    "ResourceID": DEVICE["ResourceId"],
+                }
+            )
+        return httpx.Response(200, json={"value": [{"CollectionRules": rules}]})
+
     return {
         "state": state,
         "coll": api.get("/wmi/SMS_Collection").respond(json={"value": [COLLECTION]}),
+        "deps": api.get("/wmi/SMS_CollectionDependencies").respond(
+            json={
+                "value": [
+                    {
+                        "SourceCollectionID": CID,
+                        "DependentCollectionID": "P0100099",
+                        "RelationshipType": 3,
+                    }
+                ]
+            }
+        ),
+        "rules": api.get(f"/wmi/SMS_Collection('{CID}')/CollectionRules").mock(
+            side_effect=rules_response
+        ),
         "dev": api.get(url__regex=r".*SMS_R_System\(\d+\)").respond(json=DEVICE),
         "members": api.get("/wmi/SMS_FullCollectionMembership").mock(side_effect=members),
         "post": api.post(url__regex=r".*AdminService\.(Add|Delete)MembershipRule").mock(
@@ -86,9 +115,9 @@ async def test_add_flow_plan_then_apply(tmp_path: Path, routes: dict[str, Any]) 
 
 
 async def test_remove_uses_delete_action(tmp_path: Path, routes: dict[str, Any]) -> None:
+    routes["state"]["member"] = True  # a direct rule exists
     mcp = serve(tmp_path)
     plan = await call(mcp, "plan_remove_collection_members", ARGS)
-    assert plan["warnings"]  # not a member -> nothing to remove
     await call(
         mcp,
         "apply_remove_collection_members",
@@ -175,3 +204,31 @@ async def test_tools_registered_only_with_write_tier(api: respx.MockRouter) -> N
     remove_hint = tools["apply_remove_collection_members"].annotations
     assert plan_hint and plan_hint.readOnlyHint is True
     assert remove_hint and remove_hint.destructiveHint is True
+
+
+async def test_remove_plan_refused_without_direct_rule(
+    tmp_path: Path, routes: dict[str, Any]
+) -> None:
+    with pytest.raises(ToolError, match="No direct membership rule"):
+        await call(serve(tmp_path), "plan_remove_collection_members", ARGS)
+    assert not routes["post"].called
+
+
+async def test_add_plan_warns_about_existing_direct_rule(
+    tmp_path: Path, routes: dict[str, Any]
+) -> None:
+    routes["state"]["member"] = True
+    plan = await call(serve(tmp_path), "plan_add_collection_members", ARGS)
+    assert any("already has a direct rule" in w for w in plan["warnings"])
+
+
+async def test_plan_warns_about_collections_that_exclude_this_one(
+    tmp_path: Path, routes: dict[str, Any]
+) -> None:
+    routes["state"]["member"] = True  # the (mocked) membership read says the device is everywhere
+    plan = await call(serve(tmp_path), "plan_add_collection_members", ARGS)
+    assert any("excludes this collection" in w and "will leave it" in w for w in plan["warnings"])
+    plan = await call(serve(tmp_path), "plan_remove_collection_members", ARGS)
+    assert any(
+        "excludes this collection" in w and "may return to it" in w for w in plan["warnings"]
+    )

@@ -120,3 +120,9 @@ DEPLOYMENT = Entity(
 COMBINED_DEVICE = Entity(
     "wmi/SMS_CombinedDeviceResources", frozenset({"ResourceID", "PrimaryUser"})
 )
+# Verified live: SourceCollectionID is the referenced collection, DependentCollectionID the one whose
+# rule/limit refers to it; RelationshipType 1 = limited to, 2 = include, 3 = exclude.
+COLLECTION_DEPENDENCY = Entity(
+    "wmi/SMS_CollectionDependencies",
+    frozenset({"SourceCollectionID", "DependentCollectionID", "RelationshipType"}),
+)
