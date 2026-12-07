@@ -199,7 +199,7 @@ async def test_tools_registered_only_with_write_tier(api: respx.MockRouter) -> N
     tools = {t.name: t for t in await build_server(s, ctx=build_context(s)).list_tools()}
     assert {n for n in tools if n.startswith(("plan_", "apply_"))} == {
         f"{p}_{o}_collection_members" for p in ("plan", "apply") for o in ("add", "remove")
-    }
+    } | {"plan_refresh_collection", "apply_refresh_collection"}
     plan_hint = tools["plan_add_collection_members"].annotations
     remove_hint = tools["apply_remove_collection_members"].annotations
     assert plan_hint and plan_hint.readOnlyHint is True
@@ -232,3 +232,36 @@ async def test_plan_warns_about_collections_that_exclude_this_one(
     assert any(
         "excludes this collection" in w and "may return to it" in w for w in plan["warnings"]
     )
+
+
+async def test_refresh_collection_flow(
+    tmp_path: Path, routes: dict[str, Any], api: respx.MockRouter
+) -> None:
+    post = api.post(f"/wmi/SMS_Collection('{CID}')/AdminService.RequestRefresh").respond(json={})
+    mcp = serve(tmp_path)
+    args = {"collection_id": CID, "include_subcollections": True}
+    plan = await call(mcp, "plan_refresh_collection", args)
+    assert plan["warnings"] and not post.called
+    res = await call(
+        mcp,
+        "apply_refresh_collection",
+        {**args, "confirm": True, "confirmation_token": plan["confirmation_token"]},
+    )
+    assert res["applied"] and post.call_count == 1
+    assert json.loads(post.calls.last.request.content) == {"includesubcollections": True}
+    with pytest.raises(ToolError):  # a token cannot be reused or applied without confirm
+        await call(mcp, "apply_refresh_collection", {**args, "confirm": True})
+    assert post.call_count == 1
+
+
+async def test_refresh_refuses_builtin_collection(tmp_path: Path, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_Collection").respond(
+        json={"value": [{**COLLECTION, "CollectionID": "SMS00001", "Name": "All Systems"}]}
+    )
+    s = make_settings(enable_write=True, audit_log_path=tmp_path / "a.jsonl")
+    with pytest.raises(ToolError, match="protected"):
+        await call(
+            build_server(s, ctx=build_context(s)),
+            "plan_refresh_collection",
+            {"collection_id": "SMS00001"},
+        )

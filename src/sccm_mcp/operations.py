@@ -171,3 +171,55 @@ class RemoveMembers(Membership):
         False,
     )
     needs_direct_rule = True
+
+
+class RefreshCollection:
+    """Ask the site to re-evaluate a collection now (``SMS_Collection.RequestRefresh``)."""
+
+    name = "refresh_collection"
+    tier = Tier.WRITE
+
+    def __init__(self, ctx: AppContext) -> None:
+        self.ctx = ctx
+
+    @staticmethod
+    def normalize(collection_id: str, include_subcollections: bool = False) -> dict[str, Any]:
+        return {
+            "collection_id": validate_collection_id(collection_id),
+            "include_subcollections": include_subcollections,
+        }
+
+    async def plan(self, params: dict[str, Any]) -> Plan:
+        coll = await self.ctx.reader.get_collection(params["collection_id"])
+        self.ctx.policy.check_collection(
+            CollectionRef(coll.collection_id, coll.name or "", coll.is_builtin)
+        )
+        warnings = (
+            ["Also refreshes every collection limited to this one; this can be slow on a big site."]
+            if params["include_subcollections"]
+            else []
+        )
+        return Plan(
+            self.name,
+            params,
+            [{"collection_id": coll.collection_id, "name": coll.name}],
+            f"Request a membership refresh of {coll.name!r} ({coll.collection_id}).",
+            warnings,
+        )
+
+    async def execute(self, plan: Plan) -> dict[str, Any]:
+        assert self.ctx.write_client is not None  # noqa: S101 - tier checked by the runner
+        cid = plan.params["collection_id"]
+        await self.ctx.write_client.post(
+            f"wmi/SMS_Collection('{cid}')/AdminService.RequestRefresh",
+            {"includesubcollections": plan.params["include_subcollections"]},
+        )
+        return {"requested": True}
+
+    async def verify(self, plan: Plan) -> dict[str, Any]:
+        coll = await self.ctx.reader.get_collection(plan.params["collection_id"])
+        return {
+            "member_count": coll.member_count,
+            "last_refresh_time": coll.last_refresh_time,
+            "note": "The refresh runs asynchronously; read the collection again in a minute.",
+        }
