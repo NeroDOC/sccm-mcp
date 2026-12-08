@@ -341,3 +341,17 @@ async def test_create_collection_refusals(tmp_path: Path, api: respx.MockRouter)
             json={"value": [{**COLLECTION, "CollectionType": 1}]}
         )
         await call(mcp, "create_collection", CREATE)
+
+
+async def test_add_by_device_name(
+    tmp_path: Path, routes: dict[str, Any], api: respx.MockRouter
+) -> None:
+    api.get("/wmi/SMS_R_System").respond(json={"value": [DEVICE]})
+    mcp = serve(tmp_path)
+    args = {"collection_id": CID, "device_names": [DEVICE["Name"]]}
+    plan = await call(mcp, "add_collection_members", args)
+    assert DEVICE["Name"] in plan["summary"] and not routes["post"].called
+    res = await call(
+        mcp, "add_collection_members", {**args, "confirmation_token": plan["confirmation_token"]}
+    )
+    assert res["status"] == "applied" and routes["post"].call_count == 1
