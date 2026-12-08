@@ -16,7 +16,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 |---|---|---|
 | `read` | default | 19 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members`, `plan_/apply_refresh_collection`, `plan_/apply_create_collection` (unverified) |
-| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, no tools yet (planned) |
+| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `plan_/apply_delete_devices` (unverified) |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
 are printed to stderr at startup. Every write/destructive operation is two-step: a *plan* (resolved
@@ -243,6 +243,11 @@ reads the same value as the console's "Primary User(s)" column (it can hold seve
 Tools whose endpoint is not yet verified would be hidden behind `SCCM_MCP_ENABLE_UNVERIFIED=true`;
 there are currently none.
 
+### Destructive tools (`SCCM_MCP_ENABLE_DESTRUCTIVE=true`, needs write)
+| Tools | Route | Notes |
+|---|---|---|
+| `plan_/apply_delete_devices` | `DELETE wmi/SMS_R_System(<id>)` | **Unverified**, also needs `SCCM_MCP_ENABLE_UNVERIFIED=true`. Irreversible. Active clients are refused unless `include_active=true`; with an allow-list only members of allowed collections |
+
 ### Write tools (`SCCM_MCP_ENABLE_WRITE=true`)
 Each action is a `plan_*` (read-only, returns targets + `confirmation_token`) followed by an `apply_*`
 (`confirm=true` + token, or `dry_run=true`). Verified on live sites except where marked.
@@ -278,7 +283,7 @@ Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/
 
 ## Roadmap
 Write tier: membership add/remove and refresh are in, collection creation awaits live verification;
-other rule types follow, then the destructive tier (deletions, deployments,
+other rule types follow, then more of the destructive tier (collection and rule deletion, deployments,
 pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
 
 ## License

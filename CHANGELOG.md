@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-08
+
+### Added
+- First destructive-tier tools: `plan_delete_devices` / `apply_delete_devices` (**unverified**:
+  hidden unless `SCCM_MCP_ENABLE_DESTRUCTIVE=true` and `SCCM_MCP_ENABLE_UNVERIFIED=true`).
+  Deletes device records (`DELETE wmi/SMS_R_System(<id>)`) after a plan and a single-use token.
+  The plan shows name, client state and last logon of every target, refuses devices with an
+  active client unless `include_active=true`, honours `SCCM_MCP_MAX_TARGETS`, and, when a
+  collection allow-list is configured, only accepts devices that are members of an allowed
+  collection. After the call each device is read back. No live deletion has been observed yet:
+  the route is the WMI instance delete and needs a disposable test device to confirm.
+
 ## [0.10.0] - 2026-12-08
 
 ### Added
