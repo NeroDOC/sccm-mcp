@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import logging
 from collections.abc import Awaitable, Callable
@@ -14,6 +15,7 @@ from pydantic import Field
 
 from sccm_mcp.context import AppContext
 from sccm_mcp.errors import SccmMcpError
+from sccm_mcp.safety.runner import OperationRunner, WriteOperation
 
 log = logging.getLogger("sccm_mcp.tools")
 
@@ -91,3 +93,13 @@ def register_tool(
         return wrapped
 
     return deco
+
+
+async def two_step(
+    runner: OperationRunner, op: WriteOperation, params: dict[str, Any], token: str | None
+) -> dict[str, Any]:
+    """Plan when no token is given, otherwise apply with it. The token binds the exact plan."""
+    if not token:
+        return {"status": "planned", **dataclasses.asdict(await runner.plan(op, params))}
+    result = await runner.apply(op, params, confirm=True, confirmation_token=token, dry_run=False)
+    return {"status": "applied", **dataclasses.asdict(result)}

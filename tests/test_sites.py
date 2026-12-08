@@ -143,7 +143,7 @@ async def test_write_tools_exist_if_any_site_enables_write_but_each_site_enforce
     ctx = build_contexts(settings_for(tmp_path, WRITE_TOML))
     assert ctx.sites["prod"].write_client is None and ctx.sites["lab"].write_client is not None
     mcp = build_server(settings_for(tmp_path, WRITE_TOML), ctx=ctx)
-    assert "plan_add_collection_members" in {t.name for t in await mcp.list_tools()}
+    assert "add_collection_members" in {t.name for t in await mcp.list_tools()}
     args = {"collection_id": "P0100012", "resource_ids": [1], "site": "prod"}
     with pytest.raises(ToolError, match="write tier is not enabled"):
-        await call(mcp, "plan_add_collection_members", args)
+        await call(mcp, "add_collection_members", args)

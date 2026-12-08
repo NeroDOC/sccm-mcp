@@ -1,8 +1,7 @@
-"""Destructive-tier tools. Everything goes through ``OperationRunner`` (plan -> token -> apply)."""
+"""Destructive-tier tools. Two steps in one tool (plan, then apply with the token), via ``OperationRunner``."""
 
 from __future__ import annotations
 
-import dataclasses
 from typing import Annotated, Any
 
 from mcp.server.fastmcp import FastMCP
@@ -11,7 +10,7 @@ from pydantic import Field
 
 from sccm_mcp.context import AppContext
 from sccm_mcp.operations import DeleteDevices
-from sccm_mcp.tools.common import Site, register_tool
+from sccm_mcp.tools.common import Site, register_tool, two_step
 
 DeleteIds = Annotated[
     list[int],
@@ -22,7 +21,11 @@ IncludeActive = Annotated[
     Field(description="Also delete devices whose ConfigMgr client is active (default: refuse)."),
 ]
 Token = Annotated[
-    str | None, Field(description="confirmation_token from the plan step (single use).")
+    str | None,
+    Field(
+        description="Omit to get a plan and a token; pass that token (with the same other "
+        "parameters) to apply the change. Single use."
+    ),
 ]
 
 
@@ -30,47 +33,20 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     @register_tool(
         mcp,
         ctx,
-        name="plan_delete_devices",
-        title="Plan: delete devices",
-        annotations=ToolAnnotations(
-            readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
-        ),
-        verified=False,
-    )
-    async def plan_delete_devices(
-        resource_ids: DeleteIds, include_active: IncludeActive = False, site: Site = None
-    ) -> dict[str, Any]:
-        """Preview: delete device records from ConfigMgr (inventory and history go with them; irreversible). Changes nothing; returns targets and a confirmation_token."""
-        c = ctx.site(site)
-        params = DeleteDevices.normalize(resource_ids, include_active)
-        return dataclasses.asdict(await c.runner.plan(DeleteDevices(c), params))
-
-    @register_tool(
-        mcp,
-        ctx,
-        name="apply_delete_devices",
+        name="delete_devices",
         title="Delete devices",
         annotations=ToolAnnotations(
             readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
         ),
         verified=False,  # WMI instance delete; no live deletion observed yet
     )
-    async def apply_delete_devices(
+    async def delete_devices(
         resource_ids: DeleteIds,
         include_active: IncludeActive = False,
-        confirm: bool = False,
         confirmation_token: Token = None,
-        dry_run: bool = False,
         site: Site = None,
     ) -> dict[str, Any]:
-        """Delete device records from ConfigMgr (inventory and history go with them; irreversible). Requires confirm=true and the token from plan_delete_devices (or dry_run=true to preview)."""
+        """Delete device records from ConfigMgr (inventory and history go with them; irreversible), in two steps: call without confirmation_token to get a plan (nothing changes) and a token, then call again with the same parameters and the token to apply."""
         c = ctx.site(site)
         params = DeleteDevices.normalize(resource_ids, include_active)
-        result = await c.runner.apply(
-            DeleteDevices(c),
-            params,
-            confirm=confirm,
-            confirmation_token=confirmation_token,
-            dry_run=dry_run,
-        )
-        return dataclasses.asdict(result)
+        return await two_step(c.runner, DeleteDevices(c), params, confirmation_token)

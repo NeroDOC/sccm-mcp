@@ -89,14 +89,14 @@ def urlpath(r: respx.Route) -> str:
 
 async def test_add_flow_plan_then_apply(tmp_path: Path, routes: dict[str, Any]) -> None:
     mcp = serve(tmp_path)
-    plan = await call(mcp, "plan_add_collection_members", ARGS)
+    plan = await call(mcp, "add_collection_members", ARGS)
     assert plan["targets"] == [{"resource_id": DEVICE["ResourceId"], "name": "PC-0001"}]
     assert plan["confirmation_token"] and not routes["post"].called  # planning wrote nothing
 
     res = await call(
         mcp,
-        "apply_add_collection_members",
-        {**ARGS, "confirm": True, "confirmation_token": plan["confirmation_token"]},
+        "add_collection_members",
+        {**ARGS, "confirmation_token": plan["confirmation_token"]},
     )
     assert res["applied"] and routes["post"].call_count == 1
     req = routes["post"].calls.last.request
@@ -117,11 +117,11 @@ async def test_add_flow_plan_then_apply(tmp_path: Path, routes: dict[str, Any]) 
 async def test_remove_uses_delete_action(tmp_path: Path, routes: dict[str, Any]) -> None:
     routes["state"]["member"] = True  # a direct rule exists
     mcp = serve(tmp_path)
-    plan = await call(mcp, "plan_remove_collection_members", ARGS)
+    plan = await call(mcp, "remove_collection_members", ARGS)
     await call(
         mcp,
-        "apply_remove_collection_members",
-        {**ARGS, "confirm": True, "confirmation_token": plan["confirmation_token"]},
+        "remove_collection_members",
+        {**ARGS, "confirmation_token": plan["confirmation_token"]},
     )
     assert urlpath(routes["post"]).endswith("AdminService.DeleteMembershipRule")
 
@@ -130,8 +130,7 @@ async def test_remove_uses_delete_action(tmp_path: Path, routes: dict[str, Any])
     "mutate",
     [
         lambda a: {**a, "confirm": True},  # no token
-        lambda a: {**a, "confirm": True, "confirmation_token": "forged.token"},
-        lambda a: {**a, "confirmation_token": "x"},  # no confirm
+        lambda a: {**a, "confirmation_token": "forged.token"},
     ],
 )
 async def test_apply_refused_without_valid_confirmation(
@@ -139,26 +138,26 @@ async def test_apply_refused_without_valid_confirmation(
 ) -> None:
     mcp = serve(tmp_path)
     with pytest.raises(ToolError):
-        await call(mcp, "apply_add_collection_members", mutate(ARGS))
+        await call(mcp, "add_collection_members", mutate(ARGS))
     assert not routes["post"].called
 
 
 async def test_token_is_bound_to_parameters(tmp_path: Path, routes: dict[str, Any]) -> None:
     mcp = serve(tmp_path)
-    plan = await call(mcp, "plan_add_collection_members", ARGS)
+    plan = await call(mcp, "add_collection_members", ARGS)
     other = {**ARGS, "resource_ids": [16777220]}
     with pytest.raises(ToolError):
         await call(
             mcp,
-            "apply_add_collection_members",
-            {**other, "confirm": True, "confirmation_token": plan["confirmation_token"]},
+            "add_collection_members",
+            {**other, "confirmation_token": plan["confirmation_token"]},
         )
     assert not routes["post"].called
 
 
-async def test_dry_run_changes_nothing(tmp_path: Path, routes: dict[str, Any]) -> None:
-    res = await call(serve(tmp_path), "apply_add_collection_members", {**ARGS, "dry_run": True})
-    assert res["dry_run"] and not res["applied"] and not routes["post"].called
+async def test_call_without_token_only_plans(tmp_path: Path, routes: dict[str, Any]) -> None:
+    res = await call(serve(tmp_path), "add_collection_members", ARGS)
+    assert res["status"] == "planned" and res["confirmation_token"] and not routes["post"].called
 
 
 async def test_protected_collection_refused(
@@ -173,7 +172,7 @@ async def test_protected_collection_refused(
     with pytest.raises(ToolError, match="protected"):
         await call(
             build_server(s, ctx=build_context(s)),
-            "plan_add_collection_members",
+            "add_collection_members",
             {**ARGS, "collection_id": "SMS00001"},
         )
 
@@ -181,31 +180,30 @@ async def test_protected_collection_refused(
 async def test_blast_radius_checked_before_lookups(tmp_path: Path, routes: dict[str, Any]) -> None:
     mcp = serve(tmp_path, max_targets=2)
     with pytest.raises(ToolError, match="limit is 2"):
-        await call(mcp, "plan_add_collection_members", {**ARGS, "resource_ids": [1, 2, 3]})
+        await call(mcp, "add_collection_members", {**ARGS, "resource_ids": [1, 2, 3]})
     assert not routes["coll"].called
 
 
 async def test_user_collection_refused(tmp_path: Path, api: respx.MockRouter) -> None:
     api.get("/wmi/SMS_Collection").respond(json={"value": [{**COLLECTION, "CollectionType": 1}]})
     with pytest.raises(ToolError, match="not a device collection"):
-        await call(serve(tmp_path), "plan_add_collection_members", ARGS)
+        await call(serve(tmp_path), "add_collection_members", ARGS)
 
 
 async def test_tools_registered_only_with_write_tier(api: respx.MockRouter) -> None:
     s = make_settings()
     names = {t.name for t in await build_server(s, ctx=build_context(s)).list_tools()}
-    assert not any(n.startswith(("plan_", "apply_")) for n in names)
+    write = {"add_collection_members", "remove_collection_members", "refresh_collection"}
+    assert not write & names
     s = make_settings(enable_write=True)
     tools = {t.name: t for t in await build_server(s, ctx=build_context(s)).list_tools()}
-    assert {n for n in tools if n.startswith(("plan_", "apply_"))} == {
-        f"{p}_{o}_collection_members" for p in ("plan", "apply") for o in ("add", "remove")
-    } | {"plan_refresh_collection", "apply_refresh_collection"}
+    assert write <= set(tools) and "create_collection" not in tools  # create is unverified
     s = make_settings(enable_write=True, enable_unverified=True)
     names = {t.name for t in await build_server(s, ctx=build_context(s)).list_tools()}
-    assert {"plan_create_collection", "apply_create_collection"} <= names
-    plan_hint = tools["plan_add_collection_members"].annotations
-    remove_hint = tools["apply_remove_collection_members"].annotations
-    assert plan_hint and plan_hint.readOnlyHint is True
+    assert "create_collection" in names
+    add_hint = tools["add_collection_members"].annotations
+    remove_hint = tools["remove_collection_members"].annotations
+    assert add_hint and add_hint.readOnlyHint is False and add_hint.destructiveHint is False
     assert remove_hint and remove_hint.destructiveHint is True
 
 
@@ -213,7 +211,7 @@ async def test_remove_plan_refused_without_direct_rule(
     tmp_path: Path, routes: dict[str, Any]
 ) -> None:
     with pytest.raises(ToolError, match="No direct membership rule"):
-        await call(serve(tmp_path), "plan_remove_collection_members", ARGS)
+        await call(serve(tmp_path), "remove_collection_members", ARGS)
     assert not routes["post"].called
 
 
@@ -221,7 +219,7 @@ async def test_add_plan_warns_about_existing_direct_rule(
     tmp_path: Path, routes: dict[str, Any]
 ) -> None:
     routes["state"]["member"] = True
-    plan = await call(serve(tmp_path), "plan_add_collection_members", ARGS)
+    plan = await call(serve(tmp_path), "add_collection_members", ARGS)
     assert any("already has a direct rule" in w for w in plan["warnings"])
 
 
@@ -229,9 +227,9 @@ async def test_plan_warns_about_collections_that_exclude_this_one(
     tmp_path: Path, routes: dict[str, Any]
 ) -> None:
     routes["state"]["member"] = True  # the (mocked) membership read says the device is everywhere
-    plan = await call(serve(tmp_path), "plan_add_collection_members", ARGS)
+    plan = await call(serve(tmp_path), "add_collection_members", ARGS)
     assert any("excludes this collection" in w and "will leave it" in w for w in plan["warnings"])
-    plan = await call(serve(tmp_path), "plan_remove_collection_members", ARGS)
+    plan = await call(serve(tmp_path), "remove_collection_members", ARGS)
     assert any(
         "excludes this collection" in w and "may return to it" in w for w in plan["warnings"]
     )
@@ -243,17 +241,17 @@ async def test_refresh_collection_flow(
     post = api.post(f"/wmi/SMS_Collection('{CID}')/AdminService.RequestRefresh").respond(json={})
     mcp = serve(tmp_path)
     args = {"collection_id": CID, "include_subcollections": True}
-    plan = await call(mcp, "plan_refresh_collection", args)
+    plan = await call(mcp, "refresh_collection", args)
     assert plan["warnings"] and not post.called
     res = await call(
         mcp,
-        "apply_refresh_collection",
-        {**args, "confirm": True, "confirmation_token": plan["confirmation_token"]},
+        "refresh_collection",
+        {**args, "confirmation_token": plan["confirmation_token"]},
     )
     assert res["applied"] and post.call_count == 1
     assert json.loads(post.calls.last.request.content) == {"includesubcollections": True}
     with pytest.raises(ToolError):  # a token cannot be reused or applied without confirm
-        await call(mcp, "apply_refresh_collection", {**args, "confirm": True})
+        await call(mcp, "refresh_collection", {**args, "confirm": True})
     assert post.call_count == 1
 
 
@@ -265,7 +263,7 @@ async def test_refresh_refuses_builtin_collection(tmp_path: Path, api: respx.Moc
     with pytest.raises(ToolError, match="protected"):
         await call(
             build_server(s, ctx=build_context(s)),
-            "plan_refresh_collection",
+            "refresh_collection",
             {"collection_id": "SMS00001"},
         )
 
@@ -302,12 +300,12 @@ async def test_create_collection_flow(tmp_path: Path, api: respx.MockRouter) -> 
         allowed_collection_prefixes=["Test"],
     )
     mcp = build_server(s, ctx=build_context(s))
-    plan = await call(mcp, "plan_create_collection", CREATE)
+    plan = await call(mcp, "create_collection", CREATE)
     assert plan["targets"][0]["limiting_collection_id"] == CID and not post.called
     res = await call(
         mcp,
-        "apply_create_collection",
-        {**CREATE, "confirm": True, "confirmation_token": plan["confirmation_token"]},
+        "create_collection",
+        {**CREATE, "confirmation_token": plan["confirmation_token"]},
     )
     assert res["applied"] and res["outcome"]["collection_id"] == "NEW00001"
     assert res["resulting_state"]["name"] == "Test New"
@@ -332,14 +330,14 @@ async def test_create_collection_refusals(tmp_path: Path, api: respx.MockRouter)
         api, existing=[{**COLLECTION, "CollectionID": "OLD00001", "Name": "test new"}]
     )
     with pytest.raises(ToolError, match="already exists"):
-        await call(mcp, "plan_create_collection", CREATE)
+        await call(mcp, "create_collection", CREATE)
     collection_routes(api)
     with pytest.raises(ToolError, match="outside the configured allow-list"):
-        await call(mcp, "plan_create_collection", {**CREATE, "name": "Prod X"})
+        await call(mcp, "create_collection", {**CREATE, "name": "Prod X"})
     with pytest.raises(ToolError, match="may contain letters"):
-        await call(mcp, "plan_create_collection", {**CREATE, "name": "x' or 1 eq 1"})
+        await call(mcp, "create_collection", {**CREATE, "name": "x' or 1 eq 1"})
     with pytest.raises(ToolError, match="not a device collection"):
         api.get("/wmi/SMS_Collection").respond(
             json={"value": [{**COLLECTION, "CollectionType": 1}]}
         )
-        await call(mcp, "plan_create_collection", CREATE)
+        await call(mcp, "create_collection", CREATE)

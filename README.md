@@ -15,13 +15,13 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 | Tier | Enabled by | Status |
 |---|---|---|
 | `read` | default | 19 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
-| `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members`, `plan_/apply_refresh_collection`, `plan_/apply_create_collection` (unverified) |
-| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `plan_/apply_delete_devices` (unverified) |
+| `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
+| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` (unverified) |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
-are printed to stderr at startup. Every write/destructive operation is two-step: a *plan* (resolved
-targets, counts, short-lived single-use `confirmation_token` bound to that exact plan) and then an
-*apply* call with `confirm=true` + the token. Blast-radius limits, built-in-collection protection,
+are printed to stderr at startup. Every write/destructive tool has two steps: called without `confirmation_token` it returns a
+*plan* (resolved targets, counts, warnings and a short-lived single-use token bound to that exact
+plan) and changes nothing; called again with the same parameters and the token it *applies*. Blast-radius limits, built-in-collection protection,
 allow-lists, rate limits, read-back verification and an append-only audit log apply. See
 [SECURITY.md](https://github.com/NeroDOC/sccm-mcp/blob/main/SECURITY.md).
 
@@ -130,9 +130,8 @@ connect it:
   `allowed_collection_ids`, `allowed_collection_prefixes`. A tier's tools are registered if any site
   enables it, and every site enforces its own tier and limits at call time (a call against a
   read-only site is refused).
-- **Per tool**: `SCCM_MCP_DISABLED_TOOLS=apply_remove_collection_members` hides a tool even when its
-  tier is on; `SCCM_MCP_ENABLED_TOOLS` is an allow-list. Disable the `plan_` and `apply_` tools of an
-  operation together.
+- **Per tool**: `SCCM_MCP_DISABLED_TOOLS=remove_collection_members` hides a tool even when its
+  tier is on; `SCCM_MCP_ENABLED_TOOLS` is an allow-list.
 - **Account rights** in ConfigMgr remain the real boundary; these settings only narrow what the
   server offers.
 
@@ -246,18 +245,19 @@ there are currently none.
 ### Destructive tools (`SCCM_MCP_ENABLE_DESTRUCTIVE=true`, needs write)
 | Tools | Route | Notes |
 |---|---|---|
-| `plan_/apply_delete_devices` | `DELETE wmi/SMS_R_System(<id>)` | **Unverified**, also needs `SCCM_MCP_ENABLE_UNVERIFIED=true`. Irreversible. Active clients are refused unless `include_active=true`; with an allow-list only members of allowed collections |
+| `delete_devices` | `DELETE wmi/SMS_R_System(<id>)` | **Unverified**, also needs `SCCM_MCP_ENABLE_UNVERIFIED=true`. Irreversible. Active clients are refused unless `include_active=true`; with an allow-list only members of allowed collections |
 
 ### Write tools (`SCCM_MCP_ENABLE_WRITE=true`)
-Each action is a `plan_*` (read-only, returns targets + `confirmation_token`) followed by an `apply_*`
-(`confirm=true` + token, or `dry_run=true`). Verified on live sites except where marked.
+Each tool has two steps: call it without `confirmation_token` to get a plan (targets, warnings and a
+single-use token; nothing changes), then call it again with the same parameters and the token to
+apply. Verified on live sites except where marked.
 
 | Tools | Route | Notes |
 |---|---|---|
-| `plan_/apply_add_collection_members` | `SMS_Collection('<id>')/AdminService.AddMembershipRule` | Direct rules, one call per device |
-| `plan_/apply_remove_collection_members` | `.../DeleteMembershipRule` | Direct rules only; the plan refuses rule-based members; `destructiveHint=true` |
-| `plan_/apply_refresh_collection` | `.../RequestRefresh` | Asynchronous membership re-evaluation |
-| `plan_/apply_create_collection` | `POST wmi/SMS_Collection` | **Unverified**, needs `SCCM_MCP_ENABLE_UNVERIFIED=true`. Empty device collection; needs the Create right on Collection and on the limiting collection |
+| `add_collection_members` | `SMS_Collection('<id>')/AdminService.AddMembershipRule` | Direct rules, one call per device |
+| `remove_collection_members` | `.../DeleteMembershipRule` | Direct rules only; the plan refuses rule-based members; `destructiveHint=true` |
+| `refresh_collection` | `.../RequestRefresh` | Asynchronous membership re-evaluation |
+| `create_collection` | `POST wmi/SMS_Collection` | **Unverified**, needs `SCCM_MCP_ENABLE_UNVERIFIED=true`. Empty device collection; needs the Create right on Collection and on the limiting collection |
 
 ## Testing against a real site
 Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/main/docs/VERIFICATION.md).

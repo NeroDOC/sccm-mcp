@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-08
+
+### Changed
+- **BREAKING:** the `plan_*` / `apply_*` tool pairs are now one tool each:
+  `add_collection_members`, `remove_collection_members`, `refresh_collection`,
+  `create_collection` (unverified) and `delete_devices` (unverified). Call a tool without
+  `confirmation_token` to get a plan (nothing changes) and a single-use token; call it again with the
+  same parameters and the token to apply. The `confirm` and `dry_run` parameters are gone (the plan
+  is the dry run). Safety is unchanged: the token is bound to the exact plan and is refused if
+  parameters or the world changed. The old plan tools were annotated read-only; the single tools
+  are annotated as writes (destructive for removal and deletion), so clients will ask for approval
+  on the plan call too. Update `SCCM_MCP_DISABLED_TOOLS` / `SCCM_MCP_ENABLED_TOOLS` entries to the
+  new names.
+- Write and destructive tools are declared with literal names, titles, annotations and docstrings
+  so static analysers can read them.
+
 ## [0.11.0] - 2026-12-08
 
 ### Added
