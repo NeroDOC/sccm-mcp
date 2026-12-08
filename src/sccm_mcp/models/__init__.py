@@ -181,3 +181,39 @@ class CollectionRules(BaseModel):
     used_by: list[CollectionRelation] = Field(
         description="Collections whose limit or rules refer to this collection"
     )
+
+
+class InstalledSoftware(_Model):
+    name: Str = Field(None, validation_alias="ProductName")
+    version: Str = Field(None, validation_alias="ProductVersion")
+    publisher: Str = Field(None, validation_alias="Publisher")
+    install_date: Str = Field(None, validation_alias="InstallDate")
+
+
+class Disk(BaseModel):
+    drive: Str = None
+    file_system: Str = None
+    volume_name: Str = None
+    size_mb: int | None = None
+    free_mb: int | None = None
+
+
+class DeviceHardware(BaseModel):
+    resource_id: int
+    manufacturer: Str = None
+    model: Str = None
+    system_type: Str = None
+    serial_number: Str = None
+    bios_version: Str = None
+    bios_release_date: Str = None
+    os_caption: Str = None
+    os_version: Str = None
+    os_build: Str = None
+    os_install_date: Str = None
+    last_boot_time: Str = None
+    cpu_name: Str = None
+    cpu_cores: int | None = None
+    cpu_logical_processors: int | None = None
+    memory_mb: int | None = None
+    disks: list[Disk] = Field(default_factory=list)
+    last_hardware_scan: Str = None

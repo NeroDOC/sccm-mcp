@@ -35,6 +35,9 @@ from sccm_mcp.models import (
     CollectionRules,
     Deployment,
     Device,
+    DeviceHardware,
+    Disk,
+    InstalledSoftware,
     Page,
     PrimaryUser,
     SiteInfo,
@@ -306,6 +309,76 @@ class Reader:
             if page.items:
                 found.add(rid)
         return found
+
+    async def _inventory(self, entity: Entity, rid: int, *extra: Clause) -> list[dict[str, Any]]:
+        where: list[Clause] = [Eq("ResourceID", rid), *extra]
+        data = await self._c.get(
+            entity.path, build_params(entity, select=sorted(entity.fields), where=where, top=50)
+        )
+        return _rows(data)
+
+    async def get_device_hardware(self, resource_id: int) -> DeviceHardware:
+        rid = validate_id(resource_id)
+        # Sequential on purpose: one connection at a time keeps Negotiate handshakes simple.
+        system = (await self._inventory(ent.INV_SYSTEM, rid) or [{}])[0]
+        os_ = (await self._inventory(ent.INV_OS, rid) or [{}])[0]
+        if not system and not os_:
+            raise NotFoundError(f"No hardware inventory for device {rid}.")
+        bios = (await self._inventory(ent.INV_BIOS, rid) or [{}])[0]
+        cpus = await self._inventory(ent.INV_CPU, rid)
+        mem = (await self._inventory(ent.INV_MEMORY, rid) or [{}])[0]
+        disks = await self._inventory(ent.INV_DISK, rid, Eq("DriveType", 3))  # 3 = local disk
+        scan = (await self._inventory(ent.INV_SCAN, rid) or [{}])[0]
+
+        def total(key: str) -> int | None:
+            vals = [c[key] for c in cpus if isinstance(c.get(key), int)]
+            return sum(vals) if vals else None
+
+        kb = mem.get("TotalPhysicalMemory")
+        return DeviceHardware(
+            resource_id=rid,
+            manufacturer=system.get("Manufacturer"),
+            model=system.get("Model"),
+            system_type=system.get("SystemType"),
+            serial_number=bios.get("SerialNumber"),
+            bios_version=bios.get("SMBIOSBIOSVersion"),
+            bios_release_date=bios.get("ReleaseDate"),
+            os_caption=os_.get("Caption"),
+            os_version=os_.get("Version"),
+            os_build=os_.get("BuildNumber"),
+            os_install_date=os_.get("InstallDate"),
+            last_boot_time=os_.get("LastBootUpTime"),
+            cpu_name=cpus[0].get("Name") if cpus else None,
+            cpu_cores=total("NumberOfCores"),
+            cpu_logical_processors=total("NumberOfLogicalProcessors"),
+            memory_mb=kb // 1024 if isinstance(kb, int) else None,
+            disks=[
+                Disk(
+                    drive=d.get("DeviceID"),
+                    file_system=d.get("FileSystem"),
+                    volume_name=d.get("VolumeName"),
+                    size_mb=d.get("Size"),
+                    free_mb=d.get("FreeSpace"),
+                )
+                for d in disks[: self._s.max_page_size]
+            ],
+            last_hardware_scan=scan.get("LastHardwareScan"),
+        )
+
+    async def get_device_software(
+        self,
+        resource_id: int,
+        *,
+        name_contains: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[InstalledSoftware]:
+        where: list[Clause] = [Eq("ResourceID", validate_id(resource_id))]
+        if name_contains:
+            where.append(Contains("ProductName", name_contains))
+        return await self._query(
+            ent.INV_SOFTWARE, InstalledSoftware, where=where, limit=limit, offset=offset
+        )
 
     async def get_primary_users(self, resource_id: int) -> list[PrimaryUser]:
         rid = validate_id(resource_id)

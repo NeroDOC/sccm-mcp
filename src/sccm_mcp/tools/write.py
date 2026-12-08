@@ -29,7 +29,6 @@ PLAN = READ_ONLY
 APPLY_ADD = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
 )
-APPLY_REFRESH = APPLY_ADD  # re-evaluation is idempotent and changes no configuration
 APPLY_REMOVE = ToolAnnotations(
     readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
 )
@@ -126,12 +125,16 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         ctx,
         name="plan_refresh_collection",
         title="Plan: refresh a collection",
-        annotations=PLAN,
+        annotations=ToolAnnotations(
+            readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        ),
     )(plan_refresh)
     register_tool(
         mcp,
         ctx,
         name="apply_refresh_collection",
         title="Refresh a collection",
-        annotations=APPLY_REFRESH,
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        ),
     )(apply_refresh)
