@@ -6,6 +6,7 @@ Everything here is GET-only (it only holds a ``ReadClient``).
 from __future__ import annotations
 
 import contextlib
+import re
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
@@ -26,6 +27,7 @@ from sccm_mcp.client.read import ReadClient
 from sccm_mcp.config import Settings
 from sccm_mcp.errors import AdminServiceError, NotFoundError, ValidationFailure
 from sccm_mcp.models import (
+    AppDeploymentResult,
     Application,
     ClientStatus,
     Collection,
@@ -34,6 +36,8 @@ from sccm_mcp.models import (
     CollectionRule,
     CollectionRules,
     Deployment,
+    DeploymentResult,
+    DeploymentResults,
     Device,
     DeviceHardware,
     Disk,
@@ -41,6 +45,8 @@ from sccm_mcp.models import (
     Page,
     PrimaryUser,
     SiteInfo,
+    UpdateCompliance,
+    UpdateStatus,
 )
 
 M = TypeVar("M", bound=BaseModel)
@@ -228,6 +234,97 @@ class Reader:
             ent.DEPLOYMENT, Deployment, where=where, limit=limit, offset=offset
         )
 
+    async def get_deployment_results(
+        self,
+        deployment_id: str,
+        *,
+        status_code: int | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> DeploymentResults:
+        """Per-device results of an application or software update deployment."""
+        did = deployment_id.strip()
+        if not _GUID.fullmatch(did):
+            raise ValidationFailure(
+                "deployment_id must look like {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}."
+            )
+        did = "{" + did.strip("{}") + "}"
+        found = await self._query(
+            ent.DEPLOYMENT, Deployment, where=[Eq("DeploymentID", did)], limit=1
+        )
+        if not found.items:
+            raise NotFoundError(f"No deployment {did}.")
+        dep = found.items[0]
+        kind = _DEPLOYMENT_KINDS.get(dep.feature_type or -1)
+        if kind is None or dep.assignment_id is None:
+            raise ValidationFailure(
+                f"Per-device results are supported for applications and software updates only "
+                f"(this deployment has FeatureType {dep.feature_type})."
+            )
+        where: list[Clause] = [Eq("AssignmentID", dep.assignment_id)]
+        if status_code is not None:
+            where.append(Eq("StatusType", status_code))
+        if kind == "application":
+            results: Any = await self._query(
+                ent.DEPLOYMENT_APP_RESULT,
+                AppDeploymentResult,
+                where=where,
+                limit=limit,
+                offset=offset,
+            )
+        else:
+            results = await self._query(
+                ent.DEPLOYMENT_UPDATE_RESULT,
+                DeploymentResult,
+                where=where,
+                limit=limit,
+                offset=offset,
+            )
+        return DeploymentResults(deployment=dep, kind=kind, results=results)
+
+    async def get_device_update_compliance(
+        self, resource_id: int, *, status: str = "required", limit: int | None = None
+    ) -> UpdateCompliance:
+        """Update status of one device: counts over all rows plus the rows of one status."""
+        rid = validate_id(resource_id)
+        if status != "all" and status not in _UPDATE_CODES:
+            raise ValidationFailure(f"status must be one of: all, {', '.join(_UPDATE_CODES)}.")
+        limit = min(limit or self._s.default_page_size, self._s.max_page_size)
+        cap = _UPDATE_READ_CAP
+        data = await self._c.get(
+            ent.UPDATE_COMPLIANCE.path,
+            build_params(
+                ent.UPDATE_COMPLIANCE,
+                select=sorted(ent.UPDATE_COMPLIANCE.fields),
+                where=[Eq("MachineID", rid)],
+                top=cap + 1,
+                max_top=cap + 1,
+            ),
+        )
+        rows = _rows(data)
+        cut = len(rows) > cap
+        items = [UpdateStatus.model_validate(r) for r in rows[:cap]]
+        names = {v: k for k, v in _UPDATE_CODES.items()}
+        counts: dict[str, int] = {}
+        for i in items:
+            label = names.get(i.status_code if i.status_code is not None else -1, "other")
+            counts[label] = counts.get(label, 0) + 1
+        shown = [i for i in items if status == "all" or i.status_code == _UPDATE_CODES[status]]
+        trimmed = len(shown) > limit
+        notice = None
+        if cut:
+            notice = f"Only the first {cap} update rows were read; counts are partial."
+        elif trimmed:
+            notice = f"Showing {limit} of {len(shown)} updates; raise limit to see more."
+        return UpdateCompliance(
+            resource_id=rid,
+            counts=counts,
+            compliant=counts.get("required", 0) == 0 and bool(items),
+            items=shown[:limit],
+            truncated=cut or trimmed,
+            notice=notice,
+        )
+
     async def get_collection(self, collection_id: str) -> Collection:
         page = await self._query(
             ent.COLLECTION,
@@ -394,6 +491,11 @@ class Reader:
         return [PrimaryUser(user_name=u.strip()) for u in str(raw).split(",") if u.strip()]
 
 
+_GUID = re.compile(r"\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?")
+_DEPLOYMENT_KINDS = {1: "application", 5: "software_update"}
+# Observed live: 2 = required (missing), 3 = installed; 0/1 are from the SDK documentation.
+_UPDATE_CODES = {"unknown": 0, "not_required": 1, "required": 2, "installed": 3}
+_UPDATE_READ_CAP = 1000
 _RELATIONS = {1: "limited_to", 2: "include", 3: "exclude"}
 _RULE_TYPES = {
     "SMS_CollectionRuleDirect": "direct",

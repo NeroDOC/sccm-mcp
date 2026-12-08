@@ -104,6 +104,7 @@ DEPLOYMENT = Entity(
     frozenset(
         {
             "DeploymentID",
+            "AssignmentID",
             "SoftwareName",
             "CollectionID",
             "CollectionName",
@@ -150,4 +151,52 @@ INV_SCAN = _inv("WORKSTATION_STATUS", "LastHardwareScan")
 # One row per installed product (superset of Add/Remove Programs 32+64 bit on the checked device).
 INV_SOFTWARE = _inv(
     "INSTALLED_SOFTWARE", "ProductName", "ProductVersion", "Publisher", "InstallDate"
+)
+
+# Per-device deployment results, verified live on two sites. Applications (FeatureType 1) and
+# software updates (FeatureType 5) live in different classes; both are keyed by AssignmentID.
+DEPLOYMENT_APP_RESULT = Entity(
+    "wmi/SMS_AppDeploymentAssetDetails",
+    frozenset(
+        {
+            "AssignmentID",
+            "MachineID",
+            "MachineName",
+            "ComplianceState",
+            "EnforcementState",
+            "InstalledState",
+            "StatusType",
+            "StartTime",
+        }
+    ),
+)
+DEPLOYMENT_UPDATE_RESULT = Entity(
+    "wmi/SMS_SUMDeploymentAssetDetails",
+    frozenset(
+        {
+            "AssignmentID",
+            "ResourceID",
+            "DeviceName",
+            "IsCompliant",
+            "StatusType",
+            "StatusDescription",
+            "StatusErrorCode",
+            "StatusTime",
+        }
+    ),
+)
+# Always filter by MachineID: the unfiltered table is huge and the site times out.
+UPDATE_COMPLIANCE = Entity(
+    "wmi/SMS_UpdateComplianceStatus",
+    frozenset(
+        {
+            "MachineID",
+            "CI_ID",
+            "Status",
+            "ArticleID",
+            "BulletinID",
+            "LocalizedDisplayName",
+            "LastStatusCheckTime",
+        }
+    ),
 )

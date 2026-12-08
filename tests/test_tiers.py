@@ -28,6 +28,8 @@ READ_TOOLS = {
     "get_collection_rules",
     "get_device_hardware",
     "get_device_software",
+    "get_deployment_results",
+    "get_device_update_compliance",
 }
 
 
