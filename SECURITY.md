@@ -11,7 +11,7 @@ within 5 working days.
 | Tier | Can | Cannot |
 |---|---|---|
 | `read` (default) | Issue GET requests to the AdminService and return bounded, shaped results. | Send any non-GET request: the `ReadClient` has no write methods and its httpx client rejects non-GET requests; no write client object exists unless the write tier is enabled. |
-| `write` (`SCCM_MCP_ENABLE_WRITE`) | Reversible, low-blast-radius changes, only via plan -> single-use token -> apply, within allow-lists and limits. | Delete objects, create/modify deployments, run scripts, touch built-in collections (unless explicitly allow-listed by ID). |
+| `write` (`SCCM_MCP_ENABLE_WRITE`) | Reversible, low-blast-radius changes, only in two steps (plan, then the same call with a single-use token), within allow-lists and limits. | Delete objects, create/modify deployments, run scripts, touch built-in collections (unless explicitly allow-listed by ID). |
 | `destructive` (`..._DESTRUCTIVE`, needs write) | Deletions/deployments/approved scripts, same plan/confirm gate. | Run arbitrary PowerShell (out of scope), change site configuration. |
 
 *v0.1 ships the full framework but registers no write/destructive tools yet.*
