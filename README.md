@@ -16,7 +16,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 |---|---|---|
 | `read` | default | 19 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
-| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` (unverified) |
+| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
 are printed to stderr at startup. Every write/destructive tool has two steps: called without `confirmation_token` it returns a
@@ -67,7 +67,7 @@ ticket fresh.
 |---|---|---|---|
 | read | `svc-sccm-mcp-ro` | built-in **Read-only Analyst** | scope: only the security scopes/collections you want exposed |
 | write | `svc-sccm-mcp-op` | custom role copied from Read-only Analyst + only the Collection permissions the enabled write tools need (expected: *Modify Resource*, *Read Resource*, *Create*; *Notify Resource* for client actions) | **unverified** - confirm in the console (Collection object permissions) and scope to a test collection first |
-| destructive | `svc-sccm-mcp-adm` | narrow custom role (e.g. *Delete Resource*, *Deploy*, *Run Script* on specific collections) | **unverified**; only after write tier is validated |
+| destructive | `svc-sccm-mcp-adm` | narrow custom role (e.g. *Delete Resource*, *Deploy*, *Run Script* on specific collections) | write tier verified; `delete_devices` needs *Delete Resource* |
 
 Microsoft documents *Run Script* (Collection) and *Approve* (SMS Scripts) permissions for scripts;
 the exact minimum permission names per write tool will be documented per release as they are verified.
@@ -245,7 +245,7 @@ there are currently none.
 ### Destructive tools (`SCCM_MCP_ENABLE_DESTRUCTIVE=true`, needs write)
 | Tools | Route | Notes |
 |---|---|---|
-| `delete_devices` | `DELETE wmi/SMS_R_System(<id>)` | **Unverified**, also needs `SCCM_MCP_ENABLE_UNVERIFIED=true`. Irreversible. Active clients are refused unless `include_active=true`; with an allow-list only members of allowed collections |
+| `delete_devices` | `DELETE wmi/SMS_R_System(<id>)` | Verified live. Irreversible. Active clients are refused unless `include_active=true`; with an allow-list only members of allowed collections |
 
 Device tools take `device_names` (exact host names) or `resource_ids`. Prefer names: the tool
 arguments are what the client shows in its approval dialog.
@@ -285,6 +285,8 @@ Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/
 - Server-driven paging (`@odata.nextLink`) is not followed; results are bounded with `$top`/`$skip`.
 
 ## Roadmap
+Full catalogue of read/write/destructive candidates: [docs/ROADMAP.md](https://github.com/NeroDOC/sccm-mcp/blob/main/docs/ROADMAP.md).
+
 Write tier: membership add/remove and refresh are in, collection creation awaits live verification;
 other rule types follow, then more of the destructive tier (collection and rule deletion, deployments,
 pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.

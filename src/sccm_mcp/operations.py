@@ -352,7 +352,7 @@ class CreateCollection:
 class DeleteDevices:
     """Delete device records from the site database (``DELETE wmi/SMS_R_System(<id>)``).
 
-    Unverified: the route is the WMI instance delete; no live deletion has been observed.
+    Verified live by the operator: the route is the WMI instance delete.
     """
 
     name = "delete_devices"
