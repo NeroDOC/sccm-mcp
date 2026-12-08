@@ -145,3 +145,11 @@ def test_tls_server_end_point_binding() -> None:
     der = cert.public_bytes(serialization.Encoding.DER)
     cb = tls_server_end_point(der)
     assert cb.application_data == b"tls-server-end-point:" + hashlib.sha384(der).digest()
+
+
+def test_missing_wmi_right_is_a_permission_error_not_transient() -> None:
+    from sccm_mcp.errors import PermissionDeniedError, ServerSideError, error_for_status
+
+    e = error_for_status(500, 'User "X\\u" does not have create rights to limiting collection A')
+    assert isinstance(e, PermissionDeniedError) and "lacks a ConfigMgr permission" in str(e)
+    assert isinstance(error_for_status(500, "boom"), ServerSideError)

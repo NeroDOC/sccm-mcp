@@ -7,6 +7,7 @@ so one singular ``AddMembershipRule`` / ``DeleteMembershipRule`` call is made pe
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sccm_mcp.client.odata import validate_collection_id, validate_id
@@ -222,4 +223,120 @@ class RefreshCollection:
             "member_count": coll.member_count,
             "last_refresh_time": coll.last_refresh_time,
             "note": "The refresh runs asynchronously; read the collection again in a minute.",
+        }
+
+
+_NAME = re.compile(r"[\w .\-@]{1,128}")  # the charset the OData builder accepts for names
+_REFRESH_TYPES = {"manual": 1, "continuous": 4}  # periodic needs a schedule: not offered yet
+
+
+class CreateCollection:
+    """Create an empty device collection (``POST wmi/SMS_Collection``)."""
+
+    name = "create_collection"
+    tier = Tier.WRITE
+
+    def __init__(self, ctx: AppContext) -> None:
+        self.ctx = ctx
+        self._created: str | None = None
+
+    @staticmethod
+    def normalize(
+        name: str,
+        limiting_collection_id: str,
+        comment: str | None = None,
+        refresh_type: str = "manual",
+    ) -> dict[str, Any]:
+        name = name.strip()
+        if not _NAME.fullmatch(name):
+            raise ValidationFailure(
+                "Collection name may contain letters, digits, space, '_', '.', '-', '@' "
+                "(1-128 characters)."
+            )
+        if refresh_type not in _REFRESH_TYPES:
+            raise ValidationFailure(f"refresh_type must be one of: {', '.join(_REFRESH_TYPES)}.")
+        comment = (comment or "").strip()
+        if len(comment) > 256 or any(ord(ch) < 32 for ch in comment):
+            raise ValidationFailure(
+                "comment must be at most 256 characters, without control characters."
+            )
+        return {
+            "name": name,
+            "limiting_collection_id": validate_collection_id(limiting_collection_id),
+            "comment": comment,
+            "refresh_type": refresh_type,
+        }
+
+    async def plan(self, params: dict[str, Any]) -> Plan:
+        ctx = self.ctx
+        limit = await ctx.reader.get_collection(params["limiting_collection_id"])
+        if limit.collection_type != DEVICE_COLLECTION:
+            raise ValidationFailure(f"Collection {limit.collection_id} is not a device collection.")
+        # The new collection must satisfy the same scope rules as any collection we modify.
+        ctx.policy.check_collection(CollectionRef("", params["name"]))
+        same = await ctx.reader.list_collections(
+            name_prefix=params["name"], collection_type=DEVICE_COLLECTION, limit=50
+        )
+        clash = [c for c in same.items if (c.name or "").lower() == params["name"].lower()]
+        if clash:
+            raise ValidationFailure(
+                f"A device collection named {params['name']!r} already exists ({clash[0].collection_id})."
+            )
+        warnings = []
+        if params["refresh_type"] == "continuous":
+            warnings.append("Continuous (incremental) evaluation adds load on the site.")
+        target = {
+            "name": params["name"],
+            "limiting_collection_id": limit.collection_id,
+            "limiting_collection_name": limit.name,
+        }
+        return Plan(
+            self.name,
+            params,
+            [target],
+            f"Create the empty device collection {params['name']!r} limited to "
+            f"{limit.name!r} ({limit.collection_id}), {params['refresh_type']} refresh.",
+            warnings,
+        )
+
+    async def execute(self, plan: Plan) -> dict[str, Any]:
+        assert self.ctx.write_client is not None  # noqa: S101 - tier checked by the runner
+        p = plan.params
+        body: dict[str, Any] = {
+            "Name": p["name"],
+            "CollectionType": DEVICE_COLLECTION,
+            "LimitToCollectionID": p["limiting_collection_id"],
+            "RefreshType": _REFRESH_TYPES[p["refresh_type"]],
+        }
+        if p["comment"]:
+            body["Comment"] = p["comment"]
+        created = await self.ctx.write_client.post("wmi/SMS_Collection", body)
+        cid = created.get("CollectionID") if isinstance(created, dict) else None
+        if not cid:  # some builds answer with an empty body: find it by its (unique) name
+            found = await self.ctx.reader.list_collections(
+                name_prefix=p["name"], collection_type=DEVICE_COLLECTION, limit=50
+            )
+            cid = next(
+                (
+                    c.collection_id
+                    for c in found.items
+                    if (c.name or "").lower() == p["name"].lower()
+                ),
+                None,
+            )
+        self._created = cid
+        return {"collection_id": cid}
+
+    async def verify(self, plan: Plan) -> dict[str, Any]:
+        if not self._created:
+            return {"note": "Created, but the new CollectionID could not be read back."}
+        coll = await self.ctx.reader.get_collection(self._created)
+        return {
+            "collection_id": coll.collection_id,
+            "name": coll.name,
+            "limited_to": coll.limiting_collection_id,
+            "note": (
+                "The collection is empty. To change it with these tools, its ID or name prefix "
+                "must be inside the configured allow-list, if one is set."
+            ),
         }

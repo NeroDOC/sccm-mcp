@@ -15,7 +15,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 | Tier | Enabled by | Status |
 |---|---|---|
 | `read` | default | 16 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
-| `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members`, `plan_/apply_refresh_collection` |
+| `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members`, `plan_/apply_refresh_collection`, `plan_/apply_create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, no tools yet (planned) |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
@@ -241,13 +241,14 @@ there are currently none.
 
 ### Write tools (`SCCM_MCP_ENABLE_WRITE=true`)
 Each action is a `plan_*` (read-only, returns targets + `confirmation_token`) followed by an `apply_*`
-(`confirm=true` + token, or `dry_run=true`). Verified on live sites.
+(`confirm=true` + token, or `dry_run=true`). Verified on live sites except where marked.
 
 | Tools | Route | Notes |
 |---|---|---|
 | `plan_/apply_add_collection_members` | `SMS_Collection('<id>')/AdminService.AddMembershipRule` | Direct rules, one call per device |
 | `plan_/apply_remove_collection_members` | `.../DeleteMembershipRule` | Direct rules only; the plan refuses rule-based members; `destructiveHint=true` |
 | `plan_/apply_refresh_collection` | `.../RequestRefresh` | Asynchronous membership re-evaluation |
+| `plan_/apply_create_collection` | `POST wmi/SMS_Collection` | **Unverified**, needs `SCCM_MCP_ENABLE_UNVERIFIED=true`. Empty device collection; needs the Create right on Collection and on the limiting collection |
 
 ## Testing against a real site
 Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/main/docs/VERIFICATION.md).
@@ -272,8 +273,8 @@ Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/
 - Server-driven paging (`@odata.nextLink`) is not followed; results are bounded with `$top`/`$skip`.
 
 ## Roadmap
-Write tier: membership add/remove and refresh are in; collection creation, other rule types and
-deployment status/software update compliance read tools follow; destructive tier (deletions, deployments,
+Write tier: membership add/remove and refresh are in, collection creation awaits live verification;
+other rule types follow, then the destructive tier (deletions, deployments,
 pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
 
 ## License
