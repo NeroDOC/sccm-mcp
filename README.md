@@ -14,7 +14,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 16 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
+| `read` | default | 19 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members`, `plan_/apply_refresh_collection`, `plan_/apply_create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, no tools yet (planned) |
 
@@ -233,6 +233,9 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `get_device_software` | `wmi/SMS_G_System_INSTALLED_SOFTWARE` | "Is Office installed on PC-0001, and which version?" |
 | `get_deployment_results` | `wmi/SMS_DeploymentSummary` + `wmi/SMS_AppDeploymentAssetDetails` or `wmi/SMS_SUMDeploymentAssetDetails` | "Which devices failed deployment {GUID}?" (applications and software updates) |
 | `get_device_update_compliance` | `wmi/SMS_UpdateComplianceStatus` (always filtered by device) | "Which updates is PC-0001 missing?" |
+| `list_task_sequences` | `wmi/SMS_TaskSequencePackage` | "Which task sequences exist?" (no rows seen on the test sites yet) |
+| `list_configuration_baselines` | `wmi/SMS_ConfigurationBaselineInfo` | "Which baselines have non-compliant devices?" |
+| `list_baseline_assignments` | `wmi/SMS_BaselineAssignment` | "Which baselines are deployed to collection ABC00012?" |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
 All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`

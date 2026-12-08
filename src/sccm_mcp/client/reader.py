@@ -29,12 +29,14 @@ from sccm_mcp.errors import AdminServiceError, NotFoundError, ValidationFailure
 from sccm_mcp.models import (
     AppDeploymentResult,
     Application,
+    BaselineAssignment,
     ClientStatus,
     Collection,
     CollectionMember,
     CollectionRelation,
     CollectionRule,
     CollectionRules,
+    ConfigurationBaseline,
     Deployment,
     DeploymentResult,
     DeploymentResults,
@@ -45,6 +47,7 @@ from sccm_mcp.models import (
     Page,
     PrimaryUser,
     SiteInfo,
+    TaskSequence,
     UpdateCompliance,
     UpdateStatus,
 )
@@ -323,6 +326,36 @@ class Reader:
             items=shown[:limit],
             truncated=cut or trimmed,
             notice=notice,
+        )
+
+    async def list_task_sequences(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[TaskSequence]:
+        where: list[Clause] = [Contains("Name", name_contains)] if name_contains else []
+        return await self._query(
+            ent.TASK_SEQUENCE, TaskSequence, where=where, limit=limit, offset=offset
+        )
+
+    async def list_configuration_baselines(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[ConfigurationBaseline]:
+        where: list[Clause] = (
+            [Contains("LocalizedDisplayName", name_contains)] if name_contains else []
+        )
+        return await self._query(
+            ent.BASELINE, ConfigurationBaseline, where=where, limit=limit, offset=offset
+        )
+
+    async def list_baseline_assignments(
+        self, *, collection_id: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[BaselineAssignment]:
+        where: list[Clause] = (
+            [Eq("TargetCollectionID", validate_collection_id(collection_id))]
+            if collection_id
+            else []
+        )
+        return await self._query(
+            ent.BASELINE_ASSIGNMENT, BaselineAssignment, where=where, limit=limit, offset=offset
         )
 
     async def get_collection(self, collection_id: str) -> Collection:
