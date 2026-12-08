@@ -49,7 +49,7 @@ install the `kerberos` extra, which builds against the system Kerberos libraries
 
 ```bash
 kinit svc-sccm-mcp-ro@EXAMPLE.COM          # obtain a ticket; the server uses it automatically
-uvx --from "sccm-mcp[kerberos] @ git+https://github.com/NeroDOC/sccm-mcp" sccm-mcp
+uvx --from "sccm-mcp[kerberos]" sccm-mcp
 ```
 `SCCM_MCP_SERVER` must be the SMS Provider **FQDN** (the SPN is `HTTP/<fqdn>`), and `/etc/krb5.conf`
 must know your realm. Without the extra, set `SCCM_MCP_USERNAME`/`SCCM_MCP_PASSWORD` instead
@@ -74,8 +74,9 @@ the exact minimum permission names per write tool will be documented per release
 
 ## Installation
 ```bash
-uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp --version   # until published on PyPI
-# or from a checkout:
+uvx sccm-mcp --version          # from PyPI
+# or the development version / a checkout:
+uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp --version
 uv sync && uv run sccm-mcp --version
 ```
 
@@ -108,7 +109,7 @@ All via environment variables (`.env` is for local development only; see `.env.e
   "mcpServers": {
     "sccm": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/NeroDOC/sccm-mcp", "sccm-mcp"],
+      "args": ["sccm-mcp"],
       "env": {
         "SCCM_MCP_SERVER": "sccm.example.com",
         "SCCM_MCP_CA_BUNDLE": "/path/to/sms-provider-ca.pem"
@@ -120,7 +121,7 @@ All via environment variables (`.env` is for local development only; see `.env.e
 ### Claude Code
 ```bash
 claude mcp add sccm -e SCCM_MCP_SERVER=sccm.example.com -e SCCM_MCP_CA_BUNDLE=/path/ca.pem \
-  -- uvx --from git+https://github.com/NeroDOC/sccm-mcp sccm-mcp
+  -- uvx sccm-mcp
 ```
 ### Restrictions are the operator's choice
 The server ships no opinion about which collections or tools you expose; you set the limits when you
