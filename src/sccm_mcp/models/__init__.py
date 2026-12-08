@@ -263,3 +263,34 @@ class UpdateCompliance(BaseModel):
     items: list[UpdateStatus]
     truncated: bool = Field(description="True if items or the underlying read was cut off")
     notice: str | None = None
+
+
+class TaskSequence(_Model):
+    package_id: Str = Field(None, validation_alias="PackageID")
+    name: Str = Field(None, validation_alias="Name")
+    description: Str = Field(None, validation_alias="Description")
+    version: Str = Field(None, validation_alias="Version")
+    last_refresh: Str = Field(None, validation_alias="LastRefreshTime")
+    source_date: Str = Field(None, validation_alias="SourceDate")
+    references: int | None = Field(None, validation_alias="ReferencesCount")
+
+
+class ConfigurationBaseline(_Model):
+    ci_id: int | None = Field(None, validation_alias="CI_ID")
+    name: Str = Field(None, validation_alias="LocalizedDisplayName")
+    version: int | None = Field(None, validation_alias="CIVersion")
+    is_assigned: bool | None = Field(None, validation_alias="IsAssigned")
+    assigned: int | None = Field(None, validation_alias="AssignedCount")
+    compliant: int | None = Field(None, validation_alias="ComplianceCount")
+    non_compliant: int | None = Field(None, validation_alias="NonComplianceCount")
+    failed: int | None = Field(None, validation_alias="FailureCount")
+    compliant_percentage: float | None = Field(None, validation_alias="CompliantPercentage")
+
+
+class BaselineAssignment(_Model):
+    assignment_id: int | None = Field(None, validation_alias="AssignmentID")
+    name: Str = Field(None, validation_alias="AssignmentName")
+    collection_id: Str = Field(None, validation_alias="TargetCollectionID")
+    baseline_unique_id: Str = Field(None, validation_alias="AssignedCI_UniqueID")
+    enabled: bool | None = Field(None, validation_alias="Enabled")
+    remediation: bool | None = Field(None, validation_alias="EnforcementEnabled")

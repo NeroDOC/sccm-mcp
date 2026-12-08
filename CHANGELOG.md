@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-08
+
+### Added
+- `list_task_sequences` (`SMS_TaskSequencePackage`): PackageID, name, version, last refresh,
+  references; filter by name. Both test sites answer but have no task sequences, so no rows have
+  been seen yet. `BootImageID`, `TsEnabled` and `Type` are lazy properties and are not offered.
+- `list_configuration_baselines` (`SMS_ConfigurationBaselineInfo`): compliant / non-compliant /
+  failed counts per baseline.
+- `list_baseline_assignments` (`SMS_BaselineAssignment`): which baseline targets which collection
+  and whether remediation is on; filter by collection.
+  Baselines and assignments verified on two live sites.
+
 ## [0.9.0] - 2026-12-08
 
 ### Added
