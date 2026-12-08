@@ -22,7 +22,6 @@ def serve(tmp_path: Path, **kw: Any) -> Any:
     s = make_settings(
         enable_write=True,
         enable_destructive=True,
-        enable_unverified=True,
         audit_log_path=tmp_path / "a.jsonl",
         **kw,
     )
@@ -106,14 +105,13 @@ async def test_blast_radius_and_allow_list(tmp_path: Path, api: respx.MockRouter
     assert plan["confirmation_token"]
 
 
-async def test_tools_hidden_without_destructive_tier_and_unverified(api: respx.MockRouter) -> None:
+async def test_tools_hidden_without_destructive_tier(api: respx.MockRouter) -> None:
     async def names(**kw: Any) -> set[str]:
         s = make_settings(**kw)
         return {t.name for t in await build_server(s, ctx=build_context(s)).list_tools()}
 
-    assert not any("delete" in n for n in await names(enable_write=True, enable_unverified=True))
-    assert not any("delete" in n for n in await names(enable_write=True, enable_destructive=True))
-    s = make_settings(enable_write=True, enable_destructive=True, enable_unverified=True)
+    assert not any("delete" in n for n in await names(enable_write=True))
+    s = make_settings(enable_write=True, enable_destructive=True)
     tools = {t.name: t for t in await build_server(s, ctx=build_context(s)).list_tools()}
     assert "delete_devices" in tools
     hint = tools["delete_devices"].annotations
