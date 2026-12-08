@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-08
+
+### Added
+- `plan_create_collection` / `apply_create_collection` (write tier, **unverified**: hidden unless
+  `SCCM_MCP_ENABLE_UNVERIFIED=true`). Creates an empty device collection limited to an existing
+  device collection (manual or continuous refresh). The plan refuses duplicate names, non-device
+  limiting collections and names outside the allow-list. A live site accepted the request but the
+  test account lacked the Create right, so a successful creation has not been observed yet.
+
+### Changed
+- A WMI "does not have ... rights" answer (HTTP 500) is now reported as a permission error instead
+  of a transient server error.
+
 ## [0.8.0] - 2026-12-08
 
 ### Added

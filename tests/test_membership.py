@@ -200,6 +200,9 @@ async def test_tools_registered_only_with_write_tier(api: respx.MockRouter) -> N
     assert {n for n in tools if n.startswith(("plan_", "apply_"))} == {
         f"{p}_{o}_collection_members" for p in ("plan", "apply") for o in ("add", "remove")
     } | {"plan_refresh_collection", "apply_refresh_collection"}
+    s = make_settings(enable_write=True, enable_unverified=True)
+    names = {t.name for t in await build_server(s, ctx=build_context(s)).list_tools()}
+    assert {"plan_create_collection", "apply_create_collection"} <= names
     plan_hint = tools["plan_add_collection_members"].annotations
     remove_hint = tools["apply_remove_collection_members"].annotations
     assert plan_hint and plan_hint.readOnlyHint is True
@@ -265,3 +268,78 @@ async def test_refresh_refuses_builtin_collection(tmp_path: Path, api: respx.Moc
             "plan_refresh_collection",
             {"collection_id": "SMS00001"},
         )
+
+
+def collection_routes(
+    api: respx.MockRouter, *, existing: list[dict[str, Any]] | None = None
+) -> None:
+    import httpx
+
+    def get(request: Any) -> Any:
+        flt = request.url.params.get("$filter", "")
+        if "CollectionID eq 'NEW00001'" in flt:
+            return httpx.Response(
+                200,
+                json={"value": [{**COLLECTION, "CollectionID": "NEW00001", "Name": "Test New"}]},
+            )
+        if "CollectionID eq" in flt:
+            return httpx.Response(200, json={"value": [COLLECTION]})
+        return httpx.Response(200, json={"value": existing or []})
+
+    api.get("/wmi/SMS_Collection").mock(side_effect=get)
+
+
+CREATE = {"name": "Test New", "limiting_collection_id": CID, "comment": "pilot"}
+
+
+async def test_create_collection_flow(tmp_path: Path, api: respx.MockRouter) -> None:
+    collection_routes(api)
+    post = api.post("/wmi/SMS_Collection").respond(json={"CollectionID": "NEW00001"})
+    s = make_settings(
+        enable_write=True,
+        enable_unverified=True,
+        audit_log_path=tmp_path / "a.jsonl",
+        allowed_collection_prefixes=["Test"],
+    )
+    mcp = build_server(s, ctx=build_context(s))
+    plan = await call(mcp, "plan_create_collection", CREATE)
+    assert plan["targets"][0]["limiting_collection_id"] == CID and not post.called
+    res = await call(
+        mcp,
+        "apply_create_collection",
+        {**CREATE, "confirm": True, "confirmation_token": plan["confirmation_token"]},
+    )
+    assert res["applied"] and res["outcome"]["collection_id"] == "NEW00001"
+    assert res["resulting_state"]["name"] == "Test New"
+    assert json.loads(post.calls.last.request.content) == {
+        "Name": "Test New",
+        "CollectionType": 2,
+        "LimitToCollectionID": CID,
+        "RefreshType": 1,
+        "Comment": "pilot",
+    }
+
+
+async def test_create_collection_refusals(tmp_path: Path, api: respx.MockRouter) -> None:
+    s = make_settings(
+        enable_write=True,
+        enable_unverified=True,
+        audit_log_path=tmp_path / "a.jsonl",
+        allowed_collection_prefixes=["Test"],
+    )
+    mcp = build_server(s, ctx=build_context(s))
+    collection_routes(
+        api, existing=[{**COLLECTION, "CollectionID": "OLD00001", "Name": "test new"}]
+    )
+    with pytest.raises(ToolError, match="already exists"):
+        await call(mcp, "plan_create_collection", CREATE)
+    collection_routes(api)
+    with pytest.raises(ToolError, match="outside the configured allow-list"):
+        await call(mcp, "plan_create_collection", {**CREATE, "name": "Prod X"})
+    with pytest.raises(ToolError, match="may contain letters"):
+        await call(mcp, "plan_create_collection", {**CREATE, "name": "x' or 1 eq 1"})
+    with pytest.raises(ToolError, match="not a device collection"):
+        api.get("/wmi/SMS_Collection").respond(
+            json={"value": [{**COLLECTION, "CollectionType": 1}]}
+        )
+        await call(mcp, "plan_create_collection", CREATE)

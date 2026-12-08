@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 
 class SccmMcpError(Exception):
     """Base class. ``str(exc)`` is safe to show to the MCP client."""
@@ -120,6 +122,11 @@ def error_for_status(status: int, detail: str | None = None) -> AdminServiceErro
         cls, msg = _STATUS_MESSAGES[status]
         return cls(msg)
     suffix = f" Server said: {detail}" if detail else ""
+    if status == 500 and detail and re.search(r"\bdoes not have\b.*\brights\b", detail):
+        # WMI reports missing ConfigMgr permissions as HTTP 500, which would read as transient.
+        return PermissionDeniedError(
+            f"The account lacks a ConfigMgr permission for this operation.{suffix}"
+        )
     if status == 429 or status >= 500:
         return ServerSideError(f"AdminService returned HTTP {status}; try again later.{suffix}")
     return BadRequestError(f"AdminService rejected the request (HTTP {status}).{suffix}")
