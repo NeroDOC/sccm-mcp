@@ -1,5 +1,5 @@
-# Prepared, NOT yet active: publishing requires configuring PyPI trusted publishing for this
-# repository and creating a GitHub release. Nothing is published automatically from a push.
+# Publishes to PyPI (trusted publishing, environment "pypi") when a GitHub release is published.
+# Nothing is published from a push.
 name: Release
 on:
   release:
