@@ -12,6 +12,7 @@ from sccm_mcp.models import (
     ClientStatus,
     Collection,
     CollectionMember,
+    CollectionRules,
     Deployment,
     Device,
     Page,
@@ -112,6 +113,24 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     ) -> Page[CollectionMember]:
         """List members of a collection. Paginated."""
         return await ctx.site(site).reader.get_collection_members(
+            collection_id, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_collection_rules",
+        title="Get collection rules",
+        annotations=READ_ONLY,
+    )
+    async def get_collection_rules(
+        collection_id: CollectionId,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> CollectionRules:
+        """Membership rules of a collection (direct, query, include, exclude) and the collections whose limit or rules refer to it. Rules are paginated."""
+        return await ctx.site(site).reader.get_collection_rules(
             collection_id, limit=limit, offset=offset
         )
 
