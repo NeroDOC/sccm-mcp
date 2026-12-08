@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-08
+
+### Added
+- `get_deployment_results`: per-device results of an application (`SMS_AppDeploymentAssetDetails`)
+  or software update (`SMS_SUMDeploymentAssetDetails`) deployment, found by `DeploymentID`;
+  optional status-code filter, paginated. Other deployment types are refused with a clear message.
+- `get_device_update_compliance`: update status of one device from `SMS_UpdateComplianceStatus`
+  (counts per status plus the updates of one status, default `required` = missing).
+  Both verified on two live sites. Status codes are raw ConfigMgr values (observed: 2 = required,
+  3 = installed).
+- `list_deployments` now returns `assignment_id`.
+
+### Changed
+- OData string values may contain `{` and `}` (deployment GUIDs); quotes are still escaped.
+
 ## [0.7.0] - 2026-12-08
 
 ### Added

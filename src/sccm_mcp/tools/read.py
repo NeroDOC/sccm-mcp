@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 
 from sccm_mcp.context import AppContext
 from sccm_mcp.models import (
@@ -14,6 +15,7 @@ from sccm_mcp.models import (
     CollectionMember,
     CollectionRules,
     Deployment,
+    DeploymentResults,
     Device,
     DeviceHardware,
     InstalledSoftware,
@@ -21,6 +23,7 @@ from sccm_mcp.models import (
     PrimaryUser,
     SiteInfo,
     SiteRef,
+    UpdateCompliance,
 )
 from sccm_mcp.tools.common import (
     READ_ONLY,
@@ -32,6 +35,14 @@ from sccm_mcp.tools.common import (
     Site,
     register_tool,
 )
+
+DeploymentId = Annotated[
+    str, Field(description="DeploymentID GUID, e.g. {90115A75-6E9F-40CF-898D-7A17045ABD41}.")
+]
+StatusCode = Annotated[
+    int | None, Field(ge=0, le=100, description="Only devices with this raw status code.")
+]
+UpdateFilter = Literal["required", "installed", "not_required", "unknown", "all"]
 
 
 def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
@@ -164,6 +175,43 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         """List software installed on a device (from inventory), optionally filtered by product name. Paginated."""
         return await ctx.site(site).reader.get_device_software(
             resource_id, name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_deployment_results",
+        title="Get deployment results per device",
+        annotations=READ_ONLY,
+    )
+    async def get_deployment_results(
+        deployment_id: DeploymentId,
+        status_code: StatusCode = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> DeploymentResults:
+        """Per-device results of an application or software update deployment (find the deployment_id with list_deployments). Codes are raw ConfigMgr values; updates also carry a status text. Paginated."""
+        return await ctx.site(site).reader.get_deployment_results(
+            deployment_id, status_code=status_code, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_update_compliance",
+        title="Get device update compliance",
+        annotations=READ_ONLY,
+    )
+    async def get_device_update_compliance(
+        resource_id: ResourceId,
+        status: UpdateFilter = "required",
+        limit: Limit = None,
+        site: Site = None,
+    ) -> UpdateCompliance:
+        """Software update status of one device: counts per status plus the updates of the chosen status (default: required = missing). Statuses: required, installed, not_required, unknown, all."""
+        return await ctx.site(site).reader.get_device_update_compliance(
+            resource_id, status=status, limit=limit
         )
 
     @register_tool(
