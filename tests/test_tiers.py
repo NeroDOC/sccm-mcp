@@ -25,6 +25,7 @@ READ_TOOLS = {
     "list_deployments",
     "list_sites",
     "get_primary_users",
+    "get_collection_rules",
 }
 
 

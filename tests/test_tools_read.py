@@ -208,3 +208,55 @@ async def test_get_primary_users_empty_and_unknown_device(
     assert (await call(server, "get_primary_users", {"resource_id": 8})) == []
     with pytest.raises(ToolError, match="No device"):
         await call(server, "get_primary_users", {"resource_id": 9})
+
+
+async def test_get_collection_rules(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_Collection").respond(json={"value": [COLLECTION]})
+    rules = [
+        {
+            "@odata.type": "#AdminService.SMS_CollectionRuleQuery",
+            "RuleName": "Q",
+            "QueryExpression": "select 1",
+        },
+        {
+            "@odata.type": "#AdminService.SMS_CollectionRuleDirect",
+            "RuleName": "PC-1",
+            "ResourceID": 7,
+        },
+        {
+            "@odata.type": "#AdminService.SMS_CollectionRuleIncludeCollection",
+            "IncludeCollectionID": "ABC00001",
+            "RuleName": "Inc",
+        },
+        {
+            "@odata.type": "#AdminService.SMS_CollectionRuleExcludeCollection",
+            "ExcludeCollectionID": "ABC00002",
+            "RuleName": "Exc",
+        },
+        {"@odata.type": "#AdminService.SMS_CollectionRuleSomethingNew"},
+    ]
+    api.get(f"/wmi/SMS_Collection('{COLLECTION['CollectionID']}')/CollectionRules").respond(
+        json={"value": [{"CollectionRules": rules}]}
+    )
+    api.get("/wmi/SMS_CollectionDependencies").respond(
+        json={"value": [{"DependentCollectionID": "ABC00003", "RelationshipType": 3}]}
+    )
+    out = await call(server, "get_collection_rules", {"collection_id": "P0100012", "limit": 4})
+    got = [
+        (r["rule_type"], r.get("resource_id"), r.get("collection_id"))
+        for r in out["rules"]["items"]
+    ]
+    assert got == [
+        ("query", None, None),
+        ("direct", 7, None),
+        ("include", None, "ABC00001"),
+        ("exclude", None, "ABC00002"),
+    ]
+    assert out["rules"]["truncated"] and out["rules"]["next_offset"] == 4
+    assert out["used_by"] == [
+        {"collection_id": "ABC00003", "name": "Test - Pilot", "relation": "exclude"}
+    ]
+    nxt = await call(server, "get_collection_rules", {"collection_id": "P0100012", "offset": 4})
+    assert [r["rule_type"] for r in nxt["rules"]["items"]] == [
+        "other:SMS_CollectionRuleSomethingNew"
+    ]

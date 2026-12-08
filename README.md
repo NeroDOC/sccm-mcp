@@ -227,6 +227,7 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `get_client_status` | `wmi/SMS_G_System_CH_ClientSummary` | "Is the client on device 16777219 healthy?" |
 | `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |
 | `list_deployments` | `wmi/SMS_DeploymentSummary` | "What is deployed to collection ABC00012?" |
+| `get_collection_rules` | `wmi/SMS_Collection('<id>')/CollectionRules`, `wmi/SMS_CollectionDependencies` | "Why is PC-0001 in collection ABC00012, and what else depends on it?" |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
 All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`

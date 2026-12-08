@@ -155,3 +155,29 @@ class Deployment(_Model):
 
 class PrimaryUser(_Model):
     user_name: Str = None  # DOMAIN\user
+
+
+class CollectionRule(BaseModel):
+    rule_type: str = Field(
+        description="direct, query, include, exclude (or other:<ConfigMgr type>)"
+    )
+    name: Str = None
+    resource_id: int | None = Field(None, description="direct rules: the device ResourceID")
+    collection_id: Str = Field(None, description="include/exclude rules: the referenced collection")
+    query_expression: Str = Field(None, description="query rules: the WQL text (untrusted data)")
+
+
+class CollectionRelation(BaseModel):
+    collection_id: str
+    name: Str = None
+    relation: str = Field(description="limited_to, include or exclude: how it refers to this one")
+
+
+class CollectionRules(BaseModel):
+    collection_id: str
+    name: Str = None
+    limiting_collection_id: Str = None
+    rules: Page[CollectionRule]
+    used_by: list[CollectionRelation] = Field(
+        description="Collections whose limit or rules refer to this collection"
+    )

@@ -30,6 +30,9 @@ from sccm_mcp.models import (
     ClientStatus,
     Collection,
     CollectionMember,
+    CollectionRelation,
+    CollectionRule,
+    CollectionRules,
     Deployment,
     Device,
     Page,
@@ -240,6 +243,43 @@ class Reader:
         rules = rows[0].get("CollectionRules") if rows else None
         return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
 
+    async def get_collection_rules(
+        self, collection_id: str, *, limit: int | None = None, offset: int = 0
+    ) -> CollectionRules:
+        coll = await self.get_collection(collection_id)
+        limit = min(limit or self._s.default_page_size, self._s.max_page_size)
+        raw = await self.collection_rules(coll.collection_id)
+        window = raw[offset : offset + limit]
+        items = [_rule(r) for r in window]
+        more = offset + len(window) < len(raw)
+        relations = []
+        for dep_id, kind in (await self.collection_dependents(coll.collection_id))[
+            : self._s.max_page_size
+        ]:
+            dep = await self.get_collection(dep_id)
+            label = _RELATIONS.get(kind, f"type_{kind}")
+            relations.append(
+                CollectionRelation(collection_id=dep_id, name=dep.name, relation=label)
+            )
+        return CollectionRules(
+            collection_id=coll.collection_id,
+            name=coll.name,
+            limiting_collection_id=coll.limiting_collection_id,
+            rules=Page[CollectionRule](
+                items=items,
+                count=len(items),
+                offset=offset,
+                truncated=more,
+                next_offset=offset + len(items) if more else None,
+                notice=(
+                    f"Rules truncated at {limit}; call again with offset={offset + len(items)}."
+                    if more
+                    else None
+                ),
+            ),
+            used_by=relations,
+        )
+
     async def collection_dependents(self, collection_id: str) -> list[tuple[str, int]]:
         """(collection ID, relationship) of collections limited to / including / excluding this one."""
         ce = ent.COLLECTION_DEPENDENCY
@@ -279,6 +319,27 @@ class Reader:
             raise NotFoundError(f"No device with ID {rid}.")
         raw = rows[0].get("PrimaryUser") or ""
         return [PrimaryUser(user_name=u.strip()) for u in str(raw).split(",") if u.strip()]
+
+
+_RELATIONS = {1: "limited_to", 2: "include", 3: "exclude"}
+_RULE_TYPES = {
+    "SMS_CollectionRuleDirect": "direct",
+    "SMS_CollectionRuleQuery": "query",
+    "SMS_CollectionRuleIncludeCollection": "include",
+    "SMS_CollectionRuleExcludeCollection": "exclude",
+}
+
+
+def _rule(r: dict[str, Any]) -> CollectionRule:
+    kind = str(r.get("@odata.type", "")).rsplit(".", 1)[-1]
+    rid = r.get("ResourceID")
+    return CollectionRule(
+        rule_type=_RULE_TYPES.get(kind, f"other:{kind}"),
+        name=r.get("RuleName"),
+        resource_id=rid if isinstance(rid, int) else None,
+        collection_id=r.get("IncludeCollectionID") or r.get("ExcludeCollectionID"),
+        query_expression=r.get("QueryExpression"),
+    )
 
 
 def _rows(data: Any) -> list[dict[str, Any]]:
