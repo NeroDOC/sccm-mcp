@@ -142,6 +142,7 @@ class Application(_Model):
 
 class Deployment(_Model):
     deployment_id: Str = Field(None, validation_alias="DeploymentID")
+    assignment_id: int | None = Field(None, validation_alias="AssignmentID")
     software_name: Str = Field(None, validation_alias="SoftwareName")
     collection_id: Str = Field(None, validation_alias="CollectionID")
     collection_name: Str = Field(None, validation_alias="CollectionName")
@@ -217,3 +218,48 @@ class DeviceHardware(BaseModel):
     memory_mb: int | None = None
     disks: list[Disk] = Field(default_factory=list)
     last_hardware_scan: Str = None
+
+
+class DeploymentResult(_Model):
+    """One device's result for a deployment. Codes are raw ConfigMgr values."""
+
+    device_id: int | None = Field(None, validation_alias="ResourceID")
+    device_name: Str = Field(None, validation_alias="DeviceName")
+    status: Str = Field(None, validation_alias="StatusDescription")
+    status_code: int | None = Field(None, validation_alias="StatusType")
+    error_code: int | None = Field(None, validation_alias="StatusErrorCode")
+    time: Str = Field(None, validation_alias="StatusTime")
+
+
+class AppDeploymentResult(_Model):
+    device_id: int | None = Field(None, validation_alias="MachineID")
+    device_name: Str = Field(None, validation_alias="MachineName")
+    compliance_state: int | None = Field(None, validation_alias="ComplianceState")
+    enforcement_state: int | None = Field(None, validation_alias="EnforcementState")
+    installed_state: int | None = Field(None, validation_alias="InstalledState")
+    status_code: int | None = Field(None, validation_alias="StatusType")
+    time: Str = Field(None, validation_alias="StartTime")
+
+
+class DeploymentResults(BaseModel):
+    deployment: Deployment
+    kind: str = Field(description="application or software_update")
+    results: Page[DeploymentResult] | Page[AppDeploymentResult]
+
+
+class UpdateStatus(_Model):
+    update_id: int | None = Field(None, validation_alias="CI_ID")
+    title: Str = Field(None, validation_alias="LocalizedDisplayName")
+    article_id: Str = Field(None, validation_alias="ArticleID")
+    bulletin_id: Str = Field(None, validation_alias="BulletinID")
+    status_code: int | None = Field(None, validation_alias="Status")
+    last_checked: Str = Field(None, validation_alias="LastStatusCheckTime")
+
+
+class UpdateCompliance(BaseModel):
+    resource_id: int
+    counts: dict[str, int] = Field(description="Updates per status over everything we read")
+    compliant: bool = Field(description="True when no update is required (status 2)")
+    items: list[UpdateStatus]
+    truncated: bool = Field(description="True if items or the underlying read was cut off")
+    notice: str | None = None

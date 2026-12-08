@@ -14,7 +14,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 14 tools - queries, inventory (hardware/software), status, collection rules |
+| `read` | default | 16 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members`, `plan_/apply_refresh_collection` |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, no tools yet (planned) |
 
@@ -230,6 +230,8 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `get_collection_rules` | `wmi/SMS_Collection('<id>')/CollectionRules`, `wmi/SMS_CollectionDependencies` | "Why is PC-0001 in collection ABC00012, and what else depends on it?" |
 | `get_device_hardware` | `wmi/SMS_G_System_COMPUTER_SYSTEM`, `_OPERATING_SYSTEM`, `_PC_BIOS`, `_PROCESSOR`, `_X86_PC_MEMORY`, `_LOGICAL_DISK`, `_WORKSTATION_STATUS` | "What hardware and how much free disk does PC-0001 have?" |
 | `get_device_software` | `wmi/SMS_G_System_INSTALLED_SOFTWARE` | "Is Office installed on PC-0001, and which version?" |
+| `get_deployment_results` | `wmi/SMS_DeploymentSummary` + `wmi/SMS_AppDeploymentAssetDetails` or `wmi/SMS_SUMDeploymentAssetDetails` | "Which devices failed deployment {GUID}?" (applications and software updates) |
+| `get_device_update_compliance` | `wmi/SMS_UpdateComplianceStatus` (always filtered by device) | "Which updates is PC-0001 missing?" |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
 All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`

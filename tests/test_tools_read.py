@@ -324,3 +324,67 @@ async def test_get_device_software_filters_and_pages(server: Any, api: respx.Moc
     assert out["count"] == 2 and out["truncated"] and out["items"][0]["name"] == "Flock"
     url = str(route.calls.last.request.url)
     assert "ResourceID" in url and "contains" in url and "ProductName" in url
+
+
+APP_DEP = {
+    "DeploymentID": "{90115A75-6E9F-40CF-898D-7A17045ABD41}",
+    "AssignmentID": 16777218,
+    "FeatureType": 1,
+}
+
+
+async def test_deployment_results_application(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_DeploymentSummary").respond(json={"value": [APP_DEP]})
+    route = api.get("/wmi/SMS_AppDeploymentAssetDetails").respond(
+        json={"value": [{"MachineID": 7, "MachineName": "PC-1", "ComplianceState": 1}]}
+    )
+    out = await call(
+        server,
+        "get_deployment_results",
+        {"deployment_id": "90115a75-6e9f-40cf-898d-7a17045abd41", "status_code": 1},
+    )
+    assert out["kind"] == "application" and out["results"]["items"][0]["device_name"] == "PC-1"
+    url = str(route.calls.last.request.url)
+    assert "AssignmentID" in url and "16777218" in url and "StatusType" in url
+
+
+async def test_deployment_results_updates(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_DeploymentSummary").respond(json={"value": [{**APP_DEP, "FeatureType": 5}]})
+    api.get("/wmi/SMS_SUMDeploymentAssetDetails").respond(
+        json={"value": [{"ResourceID": 7, "DeviceName": "PC-1", "StatusDescription": "Compliant"}]}
+    )
+    out = await call(server, "get_deployment_results", {"deployment_id": APP_DEP["DeploymentID"]})
+    assert out["kind"] == "software_update" and out["results"]["items"][0]["status"] == "Compliant"
+
+
+async def test_deployment_results_refusals(server: Any, api: respx.MockRouter) -> None:
+    with pytest.raises(ToolError, match="deployment_id must look like"):
+        await call(server, "get_deployment_results", {"deployment_id": "x' or 1 eq 1"})
+    api.get("/wmi/SMS_DeploymentSummary").respond(json={"value": []})
+    with pytest.raises(ToolError, match="No deployment"):
+        await call(server, "get_deployment_results", {"deployment_id": APP_DEP["DeploymentID"]})
+    api.get("/wmi/SMS_DeploymentSummary").respond(json={"value": [{**APP_DEP, "FeatureType": 2}]})
+    with pytest.raises(ToolError, match="applications and software updates only"):
+        await call(server, "get_deployment_results", {"deployment_id": APP_DEP["DeploymentID"]})
+
+
+async def test_update_compliance_counts_and_filter(server: Any, api: respx.MockRouter) -> None:
+    rows = [{"CI_ID": i, "Status": 3, "LocalizedDisplayName": f"KB{i}"} for i in range(5)]
+    rows += [{"CI_ID": 9, "Status": 2, "ArticleID": "999", "LocalizedDisplayName": "Missing"}]
+    route = api.get("/wmi/SMS_UpdateComplianceStatus").respond(json={"value": rows})
+    out = await call(server, "get_device_update_compliance", {"resource_id": 7})
+    assert out["counts"] == {"installed": 5, "required": 1} and out["compliant"] is False
+    assert [i["title"] for i in out["items"]] == ["Missing"]
+    assert "MachineID" in str(route.calls.last.request.url)
+    out = await call(
+        server,
+        "get_device_update_compliance",
+        {"resource_id": 7, "status": "installed", "limit": 2},
+    )
+    assert len(out["items"]) == 2 and out["truncated"] and out["notice"]
+
+
+async def test_update_compliance_clean_device(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_UpdateComplianceStatus").respond(json={"value": [{"CI_ID": 1, "Status": 3}]})
+    out = await call(server, "get_device_update_compliance", {"resource_id": 7})
+    assert out["compliant"] is True and out["items"] == []
