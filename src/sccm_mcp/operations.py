@@ -87,6 +87,7 @@ class Membership:
         targets = [{"resource_id": d.resource_id, "name": d.name} for d in devices]
         summary = (
             f"{self.verb.capitalize()} {len(targets)} device(s) "
+            f"({', '.join(str(d.name) for d in devices)}) "
             f"{'to' if self.verb == 'add' else 'from'} {coll.name!r} ({coll.collection_id}) "
             "as direct members."
         )
@@ -422,7 +423,8 @@ class DeleteDevices:
             self.name,
             params,
             targets,
-            f"Delete {len(targets)} device record(s) from ConfigMgr.",
+            f"Delete {len(targets)} device record(s) from ConfigMgr: "
+            f"{', '.join(str(d.name) for d in devices)}.",
             warnings,
         )
 

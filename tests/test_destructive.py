@@ -118,3 +118,32 @@ async def test_tools_hidden_without_destructive_tier_and_unverified(api: respx.M
     assert "delete_devices" in tools
     hint = tools["delete_devices"].annotations
     assert hint and hint.destructiveHint is True and hint.readOnlyHint is False
+
+
+async def test_delete_by_device_name_shows_names(tmp_path: Path, api: respx.MockRouter) -> None:
+    r = device_routes(api, INACTIVE)
+    by_name = api.get("/wmi/SMS_R_System").respond(json={"value": [INACTIVE]})
+    mcp = serve(tmp_path)
+    args = {"device_names": ["PC-0001"]}
+    plan = await call(mcp, "delete_devices", args)
+    assert "PC-0001" in plan["summary"] and plan["targets"][0]["resource_id"] == RID
+    assert "Name" in str(by_name.calls.last.request.url) and not r["delete"].called
+    res = await call(
+        mcp, "delete_devices", {**args, "confirmation_token": plan["confirmation_token"]}
+    )
+    assert res["status"] == "applied" and res["resulting_state"]["deleted"] == [RID]
+
+
+async def test_device_ids_or_names_not_both_not_neither(
+    tmp_path: Path, api: respx.MockRouter
+) -> None:
+    device_routes(api, INACTIVE)
+    mcp = serve(tmp_path)
+    for bad in ({}, {"resource_ids": [RID], "device_names": ["PC-0001"]}):
+        with pytest.raises(ToolError, match="exactly one of resource_ids or device_names"):
+            await call(mcp, "delete_devices", bad)
+    api.get("/wmi/SMS_R_System").respond(json={"value": []})
+    with pytest.raises(ToolError, match="No device named"):
+        await call(mcp, "delete_devices", {"device_names": ["NOPE"]})
+    with pytest.raises(ToolError, match="limit"):  # counted before any lookup
+        await call(serve(tmp_path, max_targets=1), "delete_devices", {"device_names": ["A", "B"]})

@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-09
+
+### Added
+- `add_collection_members`, `remove_collection_members` and `delete_devices` accept
+  `device_names` (exact host names) instead of `resource_ids`. The tool arguments are what a client
+  shows in its approval dialog, so the dialog now reads "PC-0001" instead of "16777219". Give
+  exactly one of the two; a name must match exactly one device. Plan summaries now list the
+  device names too.
+
 ## [0.12.0] - 2026-12-08
 
 ### Changed

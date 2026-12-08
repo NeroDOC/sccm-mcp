@@ -21,10 +21,25 @@ from sccm_mcp.operations import (
     RefreshCollection,
     RemoveMembers,
 )
-from sccm_mcp.tools.common import CollectionId, Site, register_tool, two_step
+from sccm_mcp.tools.common import (
+    CollectionId,
+    Site,
+    register_tool,
+    resolve_device_ids,
+    two_step,
+)
 
 ResourceIds = Annotated[
-    list[int], Field(min_length=1, max_length=200, description="ResourceIDs of the devices.")
+    list[int] | None,
+    Field(min_length=1, max_length=200, description="ResourceIDs of the devices."),
+]
+DeviceNames = Annotated[
+    list[str] | None,
+    Field(
+        min_length=1,
+        max_length=200,
+        description="Exact device names, instead of resource_ids (clearer in approval dialogs).",
+    ),
 ]
 Token = Annotated[
     str | None,
@@ -52,12 +67,14 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     async def members(
         op_cls: type[Membership],
         collection_id: str,
-        resource_ids: list[int],
+        resource_ids: list[int] | None,
+        device_names: list[str] | None,
         token: str | None,
         site: str | None,
     ) -> dict[str, Any]:
         c = ctx.site(site)
-        params = op_cls.normalize(collection_id, resource_ids)
+        ids = await resolve_device_ids(c, resource_ids, device_names)
+        params = op_cls.normalize(collection_id, ids)
         return await two_step(c.runner, op_cls(c), params, token)
 
     @register_tool(
@@ -71,12 +88,15 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     )
     async def add_collection_members(
         collection_id: CollectionId,
-        resource_ids: ResourceIds,
+        resource_ids: ResourceIds = None,
+        device_names: DeviceNames = None,
         confirmation_token: Token = None,
         site: Site = None,
     ) -> dict[str, Any]:
-        """Add devices to a device collection as direct members, in two steps: call without confirmation_token to get a plan (nothing changes) and a token, then call again with the same parameters and the token to apply."""
-        return await members(AddMembers, collection_id, resource_ids, confirmation_token, site)
+        """Pass devices as device_names (exact host names, preferred: readable in approval dialogs) or resource_ids. Add devices to a device collection as direct members, in two steps: call without confirmation_token to get a plan (nothing changes) and a token, then call again with the same parameters and the token to apply."""
+        return await members(
+            AddMembers, collection_id, resource_ids, device_names, confirmation_token, site
+        )
 
     @register_tool(
         mcp,
@@ -89,12 +109,15 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     )
     async def remove_collection_members(
         collection_id: CollectionId,
-        resource_ids: ResourceIds,
+        resource_ids: ResourceIds = None,
+        device_names: DeviceNames = None,
         confirmation_token: Token = None,
         site: Site = None,
     ) -> dict[str, Any]:
-        """Remove devices from a device collection (direct membership rules only), in two steps: call without confirmation_token to get a plan (nothing changes) and a token, then call again with the same parameters and the token to apply."""
-        return await members(RemoveMembers, collection_id, resource_ids, confirmation_token, site)
+        """Pass devices as device_names (exact host names, preferred: readable in approval dialogs) or resource_ids. Remove devices from a device collection (direct membership rules only), in two steps: call without confirmation_token to get a plan (nothing changes) and a token, then call again with the same parameters and the token to apply."""
+        return await members(
+            RemoveMembers, collection_id, resource_ids, device_names, confirmation_token, site
+        )
 
     @register_tool(
         mcp,
