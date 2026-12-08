@@ -10,10 +10,12 @@ from pydantic import Field
 from sccm_mcp.context import AppContext
 from sccm_mcp.models import (
     Application,
+    BaselineAssignment,
     ClientStatus,
     Collection,
     CollectionMember,
     CollectionRules,
+    ConfigurationBaseline,
     Deployment,
     DeploymentResults,
     Device,
@@ -23,6 +25,7 @@ from sccm_mcp.models import (
     PrimaryUser,
     SiteInfo,
     SiteRef,
+    TaskSequence,
     UpdateCompliance,
 )
 from sccm_mcp.tools.common import (
@@ -241,6 +244,60 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         """List applications (latest revision), optionally filtered by name. Paginated."""
         return await ctx.site(site).reader.list_applications(
             name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_task_sequences",
+        title="List task sequences",
+        annotations=READ_ONLY,
+    )
+    async def list_task_sequences(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[TaskSequence]:
+        """List task sequences (PackageID, name, version, last refresh, references), optionally filtered by name. Paginated. Deployments of a task sequence show up in list_deployments."""
+        return await ctx.site(site).reader.list_task_sequences(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_configuration_baselines",
+        title="List configuration baselines",
+        annotations=READ_ONLY,
+    )
+    async def list_configuration_baselines(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[ConfigurationBaseline]:
+        """List configuration baselines with their compliance counts (compliant / non-compliant / failed), optionally filtered by name. Paginated."""
+        return await ctx.site(site).reader.list_configuration_baselines(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_baseline_assignments",
+        title="List baseline deployments",
+        annotations=READ_ONLY,
+    )
+    async def list_baseline_assignments(
+        collection_id: CollectionId | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[BaselineAssignment]:
+        """List configuration baseline deployments (which baseline targets which collection, remediation on/off), optionally for one collection. Paginated."""
+        return await ctx.site(site).reader.list_baseline_assignments(
+            collection_id=collection_id, limit=limit, offset=offset
         )
 
     @register_tool(

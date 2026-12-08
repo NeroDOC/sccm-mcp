@@ -30,6 +30,9 @@ READ_TOOLS = {
     "get_device_software",
     "get_deployment_results",
     "get_device_update_compliance",
+    "list_task_sequences",
+    "list_configuration_baselines",
+    "list_baseline_assignments",
 }
 
 

@@ -200,3 +200,49 @@ UPDATE_COMPLIANCE = Entity(
         }
     ),
 )
+
+# Verified live on two sites. BootImageID, TsEnabled and Type are lazy properties (HTTP 400 when
+# selected), so they are not offered.
+TASK_SEQUENCE = Entity(
+    "wmi/SMS_TaskSequencePackage",
+    frozenset(
+        {
+            "PackageID",
+            "Name",
+            "Description",
+            "Version",
+            "LastRefreshTime",
+            "SourceDate",
+            "ReferencesCount",
+        }
+    ),
+)
+BASELINE = Entity(
+    "wmi/SMS_ConfigurationBaselineInfo",
+    frozenset(
+        {
+            "CI_ID",
+            "LocalizedDisplayName",
+            "CIVersion",
+            "IsAssigned",
+            "AssignedCount",
+            "ComplianceCount",
+            "NonComplianceCount",
+            "FailureCount",
+            "CompliantPercentage",
+        }
+    ),
+)
+BASELINE_ASSIGNMENT = Entity(
+    "wmi/SMS_BaselineAssignment",
+    frozenset(
+        {
+            "AssignmentID",
+            "AssignmentName",
+            "TargetCollectionID",
+            "AssignedCI_UniqueID",
+            "Enabled",
+            "EnforcementEnabled",
+        }
+    ),
+)

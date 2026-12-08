@@ -388,3 +388,55 @@ async def test_update_compliance_clean_device(server: Any, api: respx.MockRouter
     api.get("/wmi/SMS_UpdateComplianceStatus").respond(json={"value": [{"CI_ID": 1, "Status": 3}]})
     out = await call(server, "get_device_update_compliance", {"resource_id": 7})
     assert out["compliant"] is True and out["items"] == []
+
+
+async def test_list_task_sequences_filters(server: Any, api: respx.MockRouter) -> None:
+    route = api.get("/wmi/SMS_TaskSequencePackage").respond(
+        json={"value": [{"PackageID": "ABC00001", "Name": "Win11 OSD", "ReferencesCount": 2}]}
+    )
+    out = await call(server, "list_task_sequences", {"name_contains": "Win"})
+    assert out["items"][0]["package_id"] == "ABC00001" and out["items"][0]["references"] == 2
+    url = str(route.calls.last.request.url)
+    assert "contains" in url and "BootImageID" not in url  # lazy property is never selected
+
+
+async def test_list_configuration_baselines(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_ConfigurationBaselineInfo").respond(
+        json={
+            "value": [
+                {
+                    "CI_ID": 5,
+                    "LocalizedDisplayName": "BitLocker",
+                    "ComplianceCount": 3,
+                    "NonComplianceCount": 1,
+                    "FailureCount": 0,
+                    "CompliantPercentage": 75.0,
+                }
+            ]
+        }
+    )
+    out = await call(server, "list_configuration_baselines")
+    row = out["items"][0]
+    assert row["name"] == "BitLocker" and row["compliant"] == 3 and row["non_compliant"] == 1
+
+
+async def test_list_baseline_assignments_by_collection(server: Any, api: respx.MockRouter) -> None:
+    route = api.get("/wmi/SMS_BaselineAssignment").respond(
+        json={
+            "value": [
+                {
+                    "AssignmentID": 1,
+                    "AssignmentName": "CB",
+                    "TargetCollectionID": COLLECTION["CollectionID"],
+                    "EnforcementEnabled": False,
+                }
+            ]
+        }
+    )
+    out = await call(
+        server, "list_baseline_assignments", {"collection_id": COLLECTION["CollectionID"]}
+    )
+    assert out["items"][0]["remediation"] is False
+    assert "TargetCollectionID" in str(route.calls.last.request.url)
+    with pytest.raises(ToolError, match="string_pattern_mismatch"):
+        await call(server, "list_baseline_assignments", {"collection_id": "bad id"})
