@@ -10,9 +10,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sccm_mcp.client.odata import validate_collection_id, validate_id
+from sccm_mcp.client import entities as ent
+from sccm_mcp.client.odata import entity_key_path, validate_collection_id, validate_id
 from sccm_mcp.context import AppContext
-from sccm_mcp.errors import AdminServiceError, ValidationFailure
+from sccm_mcp.errors import (
+    AdminServiceError,
+    NotFoundError,
+    ProtectedTargetError,
+    ValidationFailure,
+)
 from sccm_mcp.models import Device
 from sccm_mcp.safety.plan import Plan
 from sccm_mcp.safety.policy import CollectionRef
@@ -340,3 +346,106 @@ class CreateCollection:
                 "must be inside the configured allow-list, if one is set."
             ),
         }
+
+
+class DeleteDevices:
+    """Delete device records from the site database (``DELETE wmi/SMS_R_System(<id>)``).
+
+    Unverified: the route is the WMI instance delete; no live deletion has been observed.
+    """
+
+    name = "delete_devices"
+    tier = Tier.DESTRUCTIVE
+
+    def __init__(self, ctx: AppContext) -> None:
+        self.ctx = ctx
+
+    @staticmethod
+    def normalize(resource_ids: list[int], include_active: bool = False) -> dict[str, Any]:
+        ids = sorted({validate_id(i) for i in resource_ids})
+        if not ids:
+            raise ValidationFailure("Provide at least one resource_id.")
+        return {"resource_ids": ids, "include_active": include_active}
+
+    async def _in_allowed_scope(self, resource_id: int) -> bool:
+        """With an allow-list configured, a device may only go if it sits in an allowed collection."""
+        cfg = self.ctx.settings
+        if not (cfg.allowed_collection_ids or cfg.allowed_collection_prefixes):
+            return True
+        for c in await self.ctx.reader.get_device_collections(resource_id):
+            try:
+                self.ctx.policy.check_collection(
+                    CollectionRef(c.collection_id, c.name or "", c.is_builtin)
+                )
+            except ProtectedTargetError:
+                continue
+            return True
+        return False
+
+    async def plan(self, params: dict[str, Any]) -> Plan:
+        ctx = self.ctx
+        ctx.policy.check_target_count(len(params["resource_ids"]))  # before any lookups
+        devices = [await ctx.reader.get_device(resource_id=i) for i in params["resource_ids"]]
+        active = [d for d in devices if d.active]
+        if active and not params["include_active"]:
+            names = ", ".join(f"{d.name} ({d.resource_id})" for d in active)
+            raise ValidationFailure(
+                f"Active ConfigMgr clients: {names}. Deleting them is usually pointless (they "
+                "register again); pass include_active=true to delete them anyway."
+            )
+        for d in devices:
+            if not await self._in_allowed_scope(d.resource_id):
+                raise ProtectedTargetError(
+                    f"Device {d.name} ({d.resource_id}) is not a member of any collection in the "
+                    "configured allow-list (SCCM_MCP_ALLOWED_COLLECTION_IDS / _PREFIXES)."
+                )
+        warnings = [
+            f"{d.name} ({d.resource_id}) is an active client; it will register again when it next reports."
+            for d in active
+        ]
+        warnings.append(
+            "Deleting a device removes its record, inventory and history from the site database "
+            "and cannot be undone."
+        )
+        targets = [
+            {
+                "resource_id": d.resource_id,
+                "name": d.name,
+                "has_client": d.has_client,
+                "active": d.active,
+                "last_logon_user": d.last_logon_user,
+                "last_logon_timestamp": d.last_logon_timestamp,
+            }
+            for d in devices
+        ]
+        return Plan(
+            self.name,
+            params,
+            targets,
+            f"Delete {len(targets)} device record(s) from ConfigMgr.",
+            warnings,
+        )
+
+    async def execute(self, plan: Plan) -> dict[str, Any]:
+        assert self.ctx.write_client is not None  # noqa: S101 - tier checked by the runner
+        done: list[int] = []
+        for t in plan.targets:
+            try:
+                await self.ctx.write_client.delete(entity_key_path(ent.DEVICE, t["resource_id"]))
+            except AdminServiceError as exc:
+                raise AdminServiceError(
+                    f"Deleted {done or 'no device'} before failing on {t['resource_id']}: {exc}"
+                ) from exc
+            done.append(t["resource_id"])
+        return {"requested": len(done)}
+
+    async def verify(self, plan: Plan) -> dict[str, Any]:
+        gone: list[int] = []
+        still: list[int] = []
+        for t in plan.targets:
+            try:
+                await self.ctx.reader.get_device(resource_id=t["resource_id"])
+                still.append(t["resource_id"])
+            except NotFoundError:
+                gone.append(t["resource_id"])
+        return {"deleted": gone, "still_present": still}
