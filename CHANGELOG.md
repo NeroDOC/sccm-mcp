@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.13.1] - 2026-12-09
+
+### Changed
+- `delete_devices` is verified (a live deletion was confirmed by the operator): it no longer
+  needs `SCCM_MCP_ENABLE_UNVERIFIED=true`, only `SCCM_MCP_ENABLE_DESTRUCTIVE=true`.
+
 ## [0.13.0] - 2026-12-09
 
 ### Added

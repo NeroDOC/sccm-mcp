@@ -47,7 +47,6 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         annotations=ToolAnnotations(
             readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
         ),
-        verified=False,  # WMI instance delete; no live deletion observed yet
     )
     async def delete_devices(
         resource_ids: DeleteIds = None,
