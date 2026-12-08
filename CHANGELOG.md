@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-08
+
+### Added
+- `get_device_hardware`: model, serial, BIOS, OS, CPU, memory and local disks (sizes in MB) of a
+  device, from hardware inventory (as of its last scan; `last_hardware_scan` is included).
+- `get_device_software`: installed software of a device from `SMS_G_System_INSTALLED_SOFTWARE`,
+  optionally filtered by product name; paginated.
+  Both verified on two live sites. Values come from clients and are untrusted data.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

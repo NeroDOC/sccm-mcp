@@ -15,6 +15,8 @@ from sccm_mcp.models import (
     CollectionRules,
     Deployment,
     Device,
+    DeviceHardware,
+    InstalledSoftware,
     Page,
     PrimaryUser,
     SiteInfo,
@@ -132,6 +134,36 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         """Membership rules of a collection (direct, query, include, exclude) and the collections whose limit or rules refer to it. Rules are paginated."""
         return await ctx.site(site).reader.get_collection_rules(
             collection_id, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_hardware",
+        title="Get device hardware inventory",
+        annotations=READ_ONLY,
+    )
+    async def get_device_hardware(resource_id: ResourceId, site: Site = None) -> DeviceHardware:
+        """Hardware inventory of a device: model, serial, BIOS, OS, CPU, memory and local disks (sizes in MB), as of its last hardware scan."""
+        return await ctx.site(site).reader.get_device_hardware(resource_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_software",
+        title="Get device installed software",
+        annotations=READ_ONLY,
+    )
+    async def get_device_software(
+        resource_id: ResourceId,
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[InstalledSoftware]:
+        """List software installed on a device (from inventory), optionally filtered by product name. Paginated."""
+        return await ctx.site(site).reader.get_device_software(
+            resource_id, name_contains=name_contains, limit=limit, offset=offset
         )
 
     @register_tool(

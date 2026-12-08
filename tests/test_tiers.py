@@ -26,6 +26,8 @@ READ_TOOLS = {
     "list_sites",
     "get_primary_users",
     "get_collection_rules",
+    "get_device_hardware",
+    "get_device_software",
 }
 
 

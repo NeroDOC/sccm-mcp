@@ -127,3 +127,27 @@ COLLECTION_DEPENDENCY = Entity(
     "wmi/SMS_CollectionDependencies",
     frozenset({"SourceCollectionID", "DependentCollectionID", "RelationshipType"}),
 )
+
+
+# Hardware inventory classes. Checked on a live site (rows for a real device): sizes of
+# LOGICAL_DISK are MB, X86_PC_MEMORY.TotalPhysicalMemory is KB. COMPUTER_SYSTEM.TotalPhysicalMemory
+# is empty on current clients, hence the separate memory class.
+def _inv(cls: str, *fields: str) -> Entity:
+    return Entity(f"wmi/SMS_G_System_{cls}", frozenset({"ResourceID", *fields}))
+
+
+INV_SYSTEM = _inv("COMPUTER_SYSTEM", "Manufacturer", "Model", "SystemType")
+INV_OS = _inv(
+    "OPERATING_SYSTEM", "Caption", "Version", "BuildNumber", "InstallDate", "LastBootUpTime"
+)
+INV_BIOS = _inv("PC_BIOS", "SMBIOSBIOSVersion", "SerialNumber", "ReleaseDate")
+INV_CPU = _inv("PROCESSOR", "Name", "NumberOfCores", "NumberOfLogicalProcessors")
+INV_MEMORY = _inv("X86_PC_MEMORY", "TotalPhysicalMemory")
+INV_DISK = _inv(
+    "LOGICAL_DISK", "DeviceID", "DriveType", "FileSystem", "Size", "FreeSpace", "VolumeName"
+)
+INV_SCAN = _inv("WORKSTATION_STATUS", "LastHardwareScan")
+# One row per installed product (superset of Add/Remove Programs 32+64 bit on the checked device).
+INV_SOFTWARE = _inv(
+    "INSTALLED_SOFTWARE", "ProductName", "ProductVersion", "Publisher", "InstallDate"
+)

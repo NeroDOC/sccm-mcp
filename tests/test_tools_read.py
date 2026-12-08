@@ -260,3 +260,67 @@ async def test_get_collection_rules(server: Any, api: respx.MockRouter) -> None:
     assert [r["rule_type"] for r in nxt["rules"]["items"]] == [
         "other:SMS_CollectionRuleSomethingNew"
     ]
+
+
+def inventory_routes(api: respx.MockRouter) -> None:
+    rows = {
+        "COMPUTER_SYSTEM": {"Manufacturer": "Contoso", "Model": "X1", "SystemType": "x64-based PC"},
+        "OPERATING_SYSTEM": {
+            "Caption": "Windows 11",
+            "Version": "10.0.26200",
+            "BuildNumber": "26200",
+        },
+        "PC_BIOS": {"SMBIOSBIOSVersion": "F15", "SerialNumber": "SN1"},
+        "X86_PC_MEMORY": {"TotalPhysicalMemory": 33408204},
+        "WORKSTATION_STATUS": {"LastHardwareScan": "2026-12-08T07:55:38Z"},
+    }
+    for cls, row in rows.items():
+        api.get(f"/wmi/SMS_G_System_{cls}").respond(json={"value": [row]})
+    api.get("/wmi/SMS_G_System_PROCESSOR").respond(
+        json={"value": [{"Name": "CPU A", "NumberOfCores": 6, "NumberOfLogicalProcessors": 12}] * 2}
+    )
+    api.get("/wmi/SMS_G_System_LOGICAL_DISK").respond(
+        json={
+            "value": [{"DeviceID": "C:", "FileSystem": "NTFS", "Size": 242331, "FreeSpace": 89851}]
+        }
+    )
+
+
+async def test_get_device_hardware(server: Any, api: respx.MockRouter) -> None:
+    inventory_routes(api)
+    out = await call(server, "get_device_hardware", {"resource_id": 7})
+    assert (out["manufacturer"], out["model"], out["serial_number"]) == ("Contoso", "X1", "SN1")
+    assert out["os_build"] == "26200" and out["memory_mb"] == 32625
+    assert (out["cpu_cores"], out["cpu_logical_processors"]) == (12, 24)  # two sockets summed
+    assert out["disks"] == [
+        {
+            "drive": "C:",
+            "file_system": "NTFS",
+            "volume_name": None,
+            "size_mb": 242331,
+            "free_mb": 89851,
+        }
+    ]
+    sent = [str(r.request.url) for r in api.calls if "LOGICAL_DISK" in str(r.request.url)]
+    assert "DriveType+eq+3" in sent[0] or "DriveType%20eq%203" in sent[0]  # local disks only
+
+
+async def test_get_device_hardware_without_inventory(server: Any, api: respx.MockRouter) -> None:
+    api.get(url__regex=r".*SMS_G_System_.*").respond(json={"value": []})
+    with pytest.raises(ToolError, match="No hardware inventory"):
+        await call(server, "get_device_hardware", {"resource_id": 7})
+
+
+async def test_get_device_software_filters_and_pages(server: Any, api: respx.MockRouter) -> None:
+    route = api.get("/wmi/SMS_G_System_INSTALLED_SOFTWARE").respond(
+        json={
+            "value": [{"ProductName": "Flock", "ProductVersion": "2.2", "Publisher": "Flock FZ"}]
+            * 3
+        }
+    )
+    out = await call(
+        server, "get_device_software", {"resource_id": 7, "name_contains": "Flo", "limit": 2}
+    )
+    assert out["count"] == 2 and out["truncated"] and out["items"][0]["name"] == "Flock"
+    url = str(route.calls.last.request.url)
+    assert "ResourceID" in url and "contains" in url and "ProductName" in url

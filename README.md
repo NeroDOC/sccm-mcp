@@ -2,21 +2,21 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/nerodoc/sccm-mcp)](https://m8ven.ai/mcp/nerodoc/sccm-mcp?s=readme)
 
-An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant **inspect** (and, in
-later releases, carefully **manage**) a Microsoft Configuration Manager (SCCM / ConfigMgr / MECM)
+An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant **inspect** and
+carefully **manage** (collection membership, refresh) a Microsoft Configuration Manager (SCCM / ConfigMgr / MECM)
 site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-class design goal.
 
-> **Warning - production infrastructure.** The write and destructive tiers (not shipped in v0.1)
-> act on a production ConfigMgr site. Validate every write operation first in a test environment,
+> **Warning - production infrastructure.** The write tier (and the destructive tier, once it has
+> tools) acts on a production ConfigMgr site. Validate every write operation first in a test environment,
 > on a dedicated test collection with a couple of test devices. The default is **read-only**.
 
 ## Capability tiers
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | **v0.1** - queries, inventory, status |
+| `read` | default | 14 tools - queries, inventory (hardware/software), status, collection rules |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `plan_/apply_add_collection_members`, `plan_/apply_remove_collection_members`, `plan_/apply_refresh_collection` |
-| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, tools planned for v0.4 |
+| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | framework ready, no tools yet (planned) |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
 are printed to stderr at startup. Every write/destructive operation is two-step: a *plan* (resolved
@@ -25,8 +25,8 @@ targets, counts, short-lived single-use `confirmation_token` bound to that exact
 allow-lists, rate limits, read-back verification and an append-only audit log apply. See
 [SECURITY.md](https://github.com/NeroDOC/sccm-mcp/blob/main/SECURITY.md).
 
-## Features (v0.1)
-- Read tools with `readOnlyHint`/`idempotentHint` annotations, bounded paging with truncation notices.
+## Features
+- Every tool carries explicit `readOnlyHint`/`destructiveHint`/`idempotentHint`/`openWorldHint` annotations; bounded paging with truncation notices.
 - GET-only read client (structurally; proven by tests). TLS verification on, custom CA supported.
 - Strict OData builder (no injection), Kerberos/NTLM (Negotiate) auth, typed errors with actionable messages.
 
@@ -212,7 +212,7 @@ auth = "none"
 - Every tool takes `site` (a profile name). It may be omitted only when exactly one site is
   configured; `list_sites` shows the names.
 
-## Tool reference (v0.1)
+## Tool reference
 All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrusted data.
 
 | Tool | Verified route | Example prompt |
@@ -228,12 +228,24 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |
 | `list_deployments` | `wmi/SMS_DeploymentSummary` | "What is deployed to collection ABC00012?" |
 | `get_collection_rules` | `wmi/SMS_Collection('<id>')/CollectionRules`, `wmi/SMS_CollectionDependencies` | "Why is PC-0001 in collection ABC00012, and what else depends on it?" |
+| `get_device_hardware` | `wmi/SMS_G_System_COMPUTER_SYSTEM`, `_OPERATING_SYSTEM`, `_PC_BIOS`, `_PROCESSOR`, `_X86_PC_MEMORY`, `_LOGICAL_DISK`, `_WORKSTATION_STATUS` | "What hardware and how much free disk does PC-0001 have?" |
+| `get_device_software` | `wmi/SMS_G_System_INSTALLED_SOFTWARE` | "Is Office installed on PC-0001, and which version?" |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
 All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`
 reads the same value as the console's "Primary User(s)" column (it can hold several users).
 Tools whose endpoint is not yet verified would be hidden behind `SCCM_MCP_ENABLE_UNVERIFIED=true`;
 there are currently none.
+
+### Write tools (`SCCM_MCP_ENABLE_WRITE=true`)
+Each action is a `plan_*` (read-only, returns targets + `confirmation_token`) followed by an `apply_*`
+(`confirm=true` + token, or `dry_run=true`). Verified on live sites.
+
+| Tools | Route | Notes |
+|---|---|---|
+| `plan_/apply_add_collection_members` | `SMS_Collection('<id>')/AdminService.AddMembershipRule` | Direct rules, one call per device |
+| `plan_/apply_remove_collection_members` | `.../DeleteMembershipRule` | Direct rules only; the plan refuses rule-based members; `destructiveHint=true` |
+| `plan_/apply_refresh_collection` | `.../RequestRefresh` | Asynchronous membership re-evaluation |
 
 ## Testing against a real site
 Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/main/docs/VERIFICATION.md).
@@ -254,12 +266,12 @@ Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/
 ## Limitations
 - The destructive tier has no tools yet. CMG/Entra ID bearer-token auth is not implemented (the
   Microsoft docs do not describe a bearer-token flow; unverified).
-- Property names/classes are not yet validated against a live site; see `docs/DECISIONS.md`.
+- Client actions (install/scan triggers) are not implemented: the operation types are undocumented.
 - Server-driven paging (`@odata.nextLink`) is not followed; results are bounded with `$top`/`$skip`.
 
 ## Roadmap
-v0.3 write tier: direct-membership add/remove is in (verified on one live site); collection
-creation and client actions follow; v0.4 destructive tier (deletions, deployments,
+Write tier: membership add/remove and refresh are in; collection creation, other rule types and
+deployment status/software update compliance read tools follow; destructive tier (deletions, deployments,
 pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
 
 ## License
