@@ -115,9 +115,9 @@ async def test_no_non_get_request_with_tiers_disabled(api: respx.MockRouter) -> 
 
 
 async def test_tool_filters() -> None:
-    s = make_settings(enable_write=True, disabled_tools=["apply_remove_collection_members"])
+    s = make_settings(enable_write=True, disabled_tools=["remove_collection_members"])
     got = {t.name for t in await build_server(s, ctx=build_context(s)).list_tools()}
-    assert "apply_remove_collection_members" not in got and "plan_remove_collection_members" in got
+    assert "remove_collection_members" not in got and "add_collection_members" in got
     s = make_settings(enabled_tools=["get_device", "list_sites"], disabled_tools=["list_sites"])
     got = {t.name for t in await build_server(s, ctx=build_context(s)).list_tools()}
     assert got == {"get_device"}  # disabled wins over enabled
@@ -126,10 +126,10 @@ async def test_tool_filters() -> None:
 def test_unknown_tool_name_is_a_config_error() -> None:
     from sccm_mcp.errors import ConfigError
 
-    for kw in ({"disabled_tools": ["apply_remove_collection_member"]}, {"enabled_tools": ["nope"]}):
+    for kw in ({"disabled_tools": ["remove_collection_member"]}, {"enabled_tools": ["nope"]}):
         s = make_settings(**kw)
         with pytest.raises(ConfigError, match="Unknown tool name"):
             build_server(s, ctx=build_context(s))
     # names of tools from tiers that are off are valid (they are simply not exposed)
-    s = make_settings(disabled_tools=["apply_add_collection_members"])
+    s = make_settings(disabled_tools=["add_collection_members"])
     build_server(s, ctx=build_context(s))
