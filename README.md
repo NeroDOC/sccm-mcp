@@ -228,6 +228,8 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |
 | `list_deployments` | `wmi/SMS_DeploymentSummary` | "What is deployed to collection ABC00012?" |
 | `get_collection_rules` | `wmi/SMS_Collection('<id>')/CollectionRules`, `wmi/SMS_CollectionDependencies` | "Why is PC-0001 in collection ABC00012, and what else depends on it?" |
+| `get_device_hardware` | `wmi/SMS_G_System_COMPUTER_SYSTEM`, `_OPERATING_SYSTEM`, `_PC_BIOS`, `_PROCESSOR`, `_X86_PC_MEMORY`, `_LOGICAL_DISK`, `_WORKSTATION_STATUS` | "What hardware and how much free disk does PC-0001 have?" |
+| `get_device_software` | `wmi/SMS_G_System_INSTALLED_SOFTWARE` | "Is Office installed on PC-0001, and which version?" |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
 All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`
