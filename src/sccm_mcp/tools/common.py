@@ -14,7 +14,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from sccm_mcp.context import AppContext
-from sccm_mcp.errors import SccmMcpError
+from sccm_mcp.errors import SccmMcpError, ValidationFailure
 from sccm_mcp.safety.runner import OperationRunner, WriteOperation
 
 log = logging.getLogger("sccm_mcp.tools")
@@ -103,3 +103,17 @@ async def two_step(
         return {"status": "planned", **dataclasses.asdict(await runner.plan(op, params))}
     result = await runner.apply(op, params, confirm=True, confirmation_token=token, dry_run=False)
     return {"status": "applied", **dataclasses.asdict(result)}
+
+
+async def resolve_device_ids(
+    c: AppContext, resource_ids: list[int] | None, device_names: list[str] | None
+) -> list[int]:
+    """Device targets given as IDs or as exact names (names read better in approval dialogs)."""
+    if (resource_ids is None) == (device_names is None):
+        raise ValidationFailure("Provide exactly one of resource_ids or device_names.")
+    if resource_ids is not None:
+        return resource_ids
+    assert device_names is not None  # noqa: S101 - narrowed above
+    names = sorted({n.strip() for n in device_names if n.strip()}, key=str.lower)
+    c.policy.check_target_count(len(names))  # before any lookups
+    return [(await c.reader.get_device(name=n)).resource_id for n in names]

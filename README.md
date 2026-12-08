@@ -247,6 +247,9 @@ there are currently none.
 |---|---|---|
 | `delete_devices` | `DELETE wmi/SMS_R_System(<id>)` | **Unverified**, also needs `SCCM_MCP_ENABLE_UNVERIFIED=true`. Irreversible. Active clients are refused unless `include_active=true`; with an allow-list only members of allowed collections |
 
+Device tools take `device_names` (exact host names) or `resource_ids`. Prefer names: the tool
+arguments are what the client shows in its approval dialog.
+
 ### Write tools (`SCCM_MCP_ENABLE_WRITE=true`)
 Each tool has two steps: call it without `confirmation_token` to get a plan (targets, warnings and a
 single-use token; nothing changes), then call it again with the same parameters and the token to
