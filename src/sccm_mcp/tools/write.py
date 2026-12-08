@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from sccm_mcp.context import AppContext
-from sccm_mcp.operations import AddMembers, Membership, RefreshCollection, RemoveMembers
+from sccm_mcp.operations import (
+    AddMembers,
+    CreateCollection,
+    Membership,
+    RefreshCollection,
+    RemoveMembers,
+)
 from sccm_mcp.tools.common import READ_ONLY, CollectionId, Site, register_tool
 
 ResourceIds = Annotated[
@@ -20,6 +26,16 @@ Token = Annotated[
     str | None, Field(description="confirmation_token from the plan step (single use).")
 ]
 
+CollectionName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=128,
+        description="Name of the new device collection (letters, digits, space, _ . - @).",
+    ),
+]
+Comment = Annotated[str | None, Field(max_length=256, description="Optional description.")]
+RefreshKind = Literal["manual", "continuous"]
 IncludeSub = Annotated[
     bool, Field(description="Also refresh collections limited to this one (can be slow).")
 ]
@@ -138,3 +154,62 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
             readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
         ),
     )(apply_refresh)
+
+    async def plan_create(
+        name: CollectionName,
+        limiting_collection_id: CollectionId,
+        comment: Comment = None,
+        refresh_type: RefreshKind = "manual",
+        site: Site = None,
+    ) -> dict[str, Any]:
+        c = ctx.site(site)
+        params = CreateCollection.normalize(name, limiting_collection_id, comment, refresh_type)
+        return dataclasses.asdict(await c.runner.plan(CreateCollection(c), params))
+
+    async def apply_create(
+        name: CollectionName,
+        limiting_collection_id: CollectionId,
+        comment: Comment = None,
+        refresh_type: RefreshKind = "manual",
+        confirm: bool = False,
+        confirmation_token: Token = None,
+        dry_run: bool = False,
+        site: Site = None,
+    ) -> dict[str, Any]:
+        c = ctx.site(site)
+        params = CreateCollection.normalize(name, limiting_collection_id, comment, refresh_type)
+        result = await c.runner.apply(
+            CreateCollection(c),
+            params,
+            confirm=confirm,
+            confirmation_token=confirmation_token,
+            dry_run=dry_run,
+        )
+        return dataclasses.asdict(result)
+
+    doc = "Create an empty device collection limited to an existing device collection."
+    plan_create.__doc__ = f"Preview: {doc} Changes nothing; returns a confirmation_token."
+    apply_create.__doc__ = (
+        f"{doc} Requires confirm=true and the token from plan_create_collection "
+        "(or dry_run=true to preview). Add members afterwards with the membership tools."
+    )
+    register_tool(
+        mcp,
+        ctx,
+        name="plan_create_collection",
+        title="Plan: create a device collection",
+        verified=False,  # POST accepted by a live site, but no account with Create rights yet
+        annotations=ToolAnnotations(
+            readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        ),
+    )(plan_create)
+    register_tool(
+        mcp,
+        ctx,
+        name="apply_create_collection",
+        title="Create a device collection",
+        verified=False,
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
+        ),
+    )(apply_create)
