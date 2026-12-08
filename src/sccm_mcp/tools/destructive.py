@@ -11,7 +11,7 @@ from pydantic import Field
 
 from sccm_mcp.context import AppContext
 from sccm_mcp.operations import DeleteDevices
-from sccm_mcp.tools.common import READ_ONLY, Site, register_tool
+from sccm_mcp.tools.common import Site, register_tool
 
 DeleteIds = Annotated[
     list[int],
@@ -27,14 +27,35 @@ Token = Annotated[
 
 
 def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
-    async def plan_delete(
+    @register_tool(
+        mcp,
+        ctx,
+        name="plan_delete_devices",
+        title="Plan: delete devices",
+        annotations=ToolAnnotations(
+            readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        ),
+        verified=False,
+    )
+    async def plan_delete_devices(
         resource_ids: DeleteIds, include_active: IncludeActive = False, site: Site = None
     ) -> dict[str, Any]:
+        """Preview: delete device records from ConfigMgr (inventory and history go with them; irreversible). Changes nothing; returns targets and a confirmation_token."""
         c = ctx.site(site)
         params = DeleteDevices.normalize(resource_ids, include_active)
         return dataclasses.asdict(await c.runner.plan(DeleteDevices(c), params))
 
-    async def apply_delete(
+    @register_tool(
+        mcp,
+        ctx,
+        name="apply_delete_devices",
+        title="Delete devices",
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
+        ),
+        verified=False,  # WMI instance delete; no live deletion observed yet
+    )
+    async def apply_delete_devices(
         resource_ids: DeleteIds,
         include_active: IncludeActive = False,
         confirm: bool = False,
@@ -42,6 +63,7 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         dry_run: bool = False,
         site: Site = None,
     ) -> dict[str, Any]:
+        """Delete device records from ConfigMgr (inventory and history go with them; irreversible). Requires confirm=true and the token from plan_delete_devices (or dry_run=true to preview)."""
         c = ctx.site(site)
         params = DeleteDevices.normalize(resource_ids, include_active)
         result = await c.runner.apply(
@@ -52,30 +74,3 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
             dry_run=dry_run,
         )
         return dataclasses.asdict(result)
-
-    doc = "Delete device records from ConfigMgr (inventory and history go with them; irreversible)."
-    plan_delete.__doc__ = (
-        f"Preview: {doc} Changes nothing; returns targets and a confirmation_token."
-    )
-    apply_delete.__doc__ = (
-        f"{doc} Requires confirm=true and the token from plan_delete_devices "
-        "(or dry_run=true to preview)."
-    )
-    register_tool(
-        mcp,
-        ctx,
-        name="plan_delete_devices",
-        title="Plan: delete devices",
-        annotations=READ_ONLY,
-        verified=False,
-    )(plan_delete)
-    register_tool(
-        mcp,
-        ctx,
-        name="apply_delete_devices",
-        title="Delete devices",
-        annotations=ToolAnnotations(
-            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
-        ),
-        verified=False,  # WMI instance delete; no live deletion observed yet
-    )(apply_delete)
