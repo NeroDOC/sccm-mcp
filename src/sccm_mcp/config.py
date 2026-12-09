@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     plan_ttl_seconds: int = Field(300, ge=30, le=3600)
     allowed_collection_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
     allowed_collection_prefixes: Annotated[list[str], NoDecode] = Field(default_factory=list)
-    # Tool filters (server-wide): names, e.g. "apply_remove_collection_members". Empty enabled_tools
+    # Tool filters (server-wide): names, e.g. "remove_collection_members". Empty enabled_tools
     # = every tool of the active tiers; disabled_tools always wins. Unknown names are an error.
     enabled_tools: Annotated[list[str], NoDecode] = Field(default_factory=list)
     disabled_tools: Annotated[list[str], NoDecode] = Field(default_factory=list)

@@ -3,18 +3,18 @@
 [![M8ven Score](https://m8ven.ai/badge/mcp/nerodoc/sccm-mcp)](https://m8ven.ai/mcp/nerodoc/sccm-mcp?s=readme)
 
 An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant **inspect** and
-carefully **manage** (collection membership, refresh) a Microsoft Configuration Manager (SCCM / ConfigMgr / MECM)
+carefully **manage** (collection membership, refresh, collection creation, device deletion) a Microsoft Configuration Manager (SCCM / ConfigMgr / MECM)
 site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-class design goal.
 
-> **Warning - production infrastructure.** The write tier (and the destructive tier, once it has
-> tools) acts on a production ConfigMgr site. Validate every write operation first in a test environment,
+> **Warning - production infrastructure.** The write and destructive tiers act on a production
+> ConfigMgr site (membership changes, collection creation, deletion of device records). Validate every write operation first in a test environment,
 > on a dedicated test collection with a couple of test devices. The default is **read-only**.
 
 ## Capability tiers
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 44 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
+| `read` | default | 44 tools (42 verified, 2 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
 
@@ -66,7 +66,7 @@ ticket fresh.
 | Tier | Account | ConfigMgr role | Notes |
 |---|---|---|---|
 | read | `svc-sccm-mcp-ro` | built-in **Read-only Analyst** | scope: only the security scopes/collections you want exposed |
-| write | `svc-sccm-mcp-op` | custom role copied from Read-only Analyst + only the Collection permissions the enabled write tools need (expected: *Modify Resource*, *Read Resource*, *Create*; *Notify Resource* for client actions) | **unverified** - confirm in the console (Collection object permissions) and scope to a test collection first |
+| write | `svc-sccm-mcp-op` | custom role copied from Read-only Analyst + only the Collection permissions the enabled write tools need (*Modify Resource* and *Read Resource* for membership, *Create* for `create_collection`) | membership and refresh verified; `create_collection` unverified (a **Create** right on the collection and the limiting collection is needed). Scope to a test collection first |
 | destructive | `svc-sccm-mcp-adm` | narrow custom role (e.g. *Delete Resource*, *Deploy*, *Run Script* on specific collections) | write tier verified; `delete_devices` needs *Delete Resource* |
 
 Microsoft documents *Run Script* (Collection) and *Approve* (SMS Scripts) permissions for scripts;
@@ -94,8 +94,8 @@ All via environment variables (`.env` is for local development only; see `.env.e
 | `SCCM_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Lab only; logs a loud warning |
 | `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write); per-site override in `sites.toml` |
 | `SCCM_MCP_ENABLED_TOOLS` / `_DISABLED_TOOLS` | empty | Comma-separated tool names. Enabled list empty = all tools of the active tiers; disabled always wins; an unknown name stops the server |
-| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose read tools whose endpoint is not yet verified (currently none) |
-| `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write operation |
+| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose tools that are implemented but not yet verified on a live site (`create_collection`, `get_my_permissions`, `list_administrators`) |
+| `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write or destructive operation |
 | `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
 | `SCCM_MCP_ALLOWED_COLLECTION_IDS` / `_PREFIXES` | - | Comma-separated allow-lists for modifiable collections |
 | `SCCM_MCP_WRITE_RATE_PER_MINUTE`, `_MAX_CONCURRENT_WRITES` | `30`, `2` | Write throttling |
@@ -135,11 +135,12 @@ connect it:
 - **Account rights** in ConfigMgr remain the real boundary; these settings only narrow what the
   server offers.
 
-### Enabling the write tier safely (v0.3+)
+### Enabling the write and destructive tiers safely
 Use a **separate** server entry and a different service account, scope it, and audit it:
 add `SCCM_MCP_ENABLE_WRITE=true`, `SCCM_MCP_ALLOWED_COLLECTION_PREFIXES=Test - `,
 `SCCM_MCP_MAX_TARGETS=5`, `SCCM_MCP_AUDIT_LOG_PATH=/var/log/sccm-mcp/audit.jsonl`. Validate on a
-test collection before widening the scope.
+test collection before widening the scope. For deletions also set `SCCM_MCP_ENABLE_DESTRUCTIVE=true`;
+with an allow-list configured only devices that belong to an allowed collection can be deleted.
 
 ## Getting the CA certificate (PEM)
 `ca_bundle` / `SCCM_MCP_CA_BUNDLE` must contain the **root** CA that signed the SMS Provider
@@ -200,13 +201,16 @@ auth = "none"
 ```
 
 - Allowed keys per site: `server`, `base_path`, `auth`, `username`, `ca_bundle`,
-  `insecure_skip_tls_verify`, `timeout_seconds`, `max_retries`. Anything else is rejected.
+  `insecure_skip_tls_verify`, `timeout_seconds`, `max_retries`, and the restrictions `enable_write`,
+  `enable_destructive`, `max_targets`, `allowed_collection_ids`, `allowed_collection_prefixes`.
+  Anything else is rejected.
 - **Passwords never live in the file.** Set `SCCM_MCP_SITE_<NAME>_PASSWORD` (name upper-cased, `-`
   becomes `_`), e.g. `SCCM_MCP_SITE_PROD_PASSWORD`. A site never inherits the global
   `SCCM_MCP_USERNAME`/`_PASSWORD`/`_CA_BUNDLE`, so one domain's credentials cannot reach another
   domain's server. Without credentials a site uses the ambient Kerberos ticket (`kinit` for the
   matching realm).
-- Tiers, limits and logging stay global. Each site has its own plan/token service, so a
+- Tiers and limits default to the global values and can be overridden per site (see above);
+  logging stays global. Each site has its own plan/token service, so a
   confirmation token issued for one site cannot be redeemed for another. Audit entries carry the
   `site` name.
 - Every tool takes `site` (a profile name). It may be omitted only when exactly one site is
@@ -261,10 +265,14 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `get_my_permissions`, `list_administrators` | `wmi/SMS_Admin` | **Unverified** (needs Read on Administrative Users). Explains empty results caused by security scopes |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
-All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`
-reads the same value as the console's "Primary User(s)" column (it can hold several users).
-Tools whose endpoint is not yet verified would be hidden behind `SCCM_MCP_ENABLE_UNVERIFIED=true`;
-there are currently none.
+All of these except `get_my_permissions` and `list_administrators` were checked against live sites
+(`$metadata` and real rows); the two exceptions are hidden unless `SCCM_MCP_ENABLE_UNVERIFIED=true`.
+`get_primary_users` reads the same value as the console's "Primary User(s)" column (it can hold
+several users).
+
+ConfigMgr hides objects outside the account's security scopes and answers with an empty list
+instead of an error, so an empty result can mean "none" or "not visible to this account".
+`get_my_permissions` (needs Read on Administrative Users) helps to tell the two apart.
 
 ### Destructive tools (`SCCM_MCP_ENABLE_DESTRUCTIVE=true`, needs write)
 | Tools | Route | Notes |
@@ -303,17 +311,19 @@ Full checklist: [docs/VERIFICATION.md](https://github.com/NeroDOC/sccm-mcp/blob/
 | NTLM fails intermittently | NTLM needs a connection-bound handshake (best effort, unverified); use Kerberos |
 
 ## Limitations
-- The destructive tier has no tools yet. CMG/Entra ID bearer-token auth is not implemented (the
-  Microsoft docs do not describe a bearer-token flow; unverified).
+- CMG/Entra ID bearer-token auth is not implemented (the Microsoft docs do not describe a
+  bearer-token flow; unverified).
+- Several tools are not available because of AdminService or rights limits on the test sites; see
+  [docs/ROADMAP.md](https://github.com/NeroDOC/sccm-mcp/blob/main/docs/ROADMAP.md).
 - Client actions (install/scan triggers) are not implemented: the operation types are undocumented.
 - Server-driven paging (`@odata.nextLink`) is not followed; results are bounded with `$top`/`$skip`.
 
 ## Roadmap
 Full catalogue of read/write/destructive candidates: [docs/ROADMAP.md](https://github.com/NeroDOC/sccm-mcp/blob/main/docs/ROADMAP.md).
 
-Write tier: membership add/remove and refresh are in, collection creation awaits live verification;
-other rule types follow, then more of the destructive tier (collection and rule deletion, deployments,
-pre-approved scripts by ID). CMPivot (a POST) is a candidate for the write tier. MCPB bundle.
+Next: collection rules and collection deletion, deployments, bulk cleanup of stale devices, client
+actions (once the operation types are known), CMPivot (a POST), an MCPB bundle. Items that need
+rights the maintainer's test account lacks are listed there as open for contributions.
 
 ## License
 MIT - see [LICENSE](LICENSE). Contributions: [CONTRIBUTING.md](https://github.com/NeroDOC/sccm-mcp/blob/main/CONTRIBUTING.md).
