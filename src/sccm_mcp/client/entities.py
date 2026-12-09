@@ -5,7 +5,7 @@ Microsoft Learn AdminService "usage" page. Property names come from the ConfigMg
 documentation; the entities not marked ``verified=False`` were additionally checked against a live
 site's ``$metadata`` and real rows. If a site rejects a ``$select`` (AdminService answers with
 HTTP 400 or 404), fix the name here (single source of truth). Entities with ``verified=False`` are
-only exposed with ``SCCM_MCP_ENABLE_UNVERIFIED=true``.
+documentation only: unverified *tools* are gated in ``tools/`` (``verified=False``).
 """
 
 from __future__ import annotations

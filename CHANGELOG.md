@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.15.1] - 2026-12-09
+
+### Changed
+- Server instructions (shown to the model) now describe the two-step write flow, prefer
+  `device_names`, and warn that an empty list can mean objects outside the account's scope.
+- Documentation brought in line with the implementation: README (tiers, unverified tools,
+  per-site restrictions, write and destructive tools, limitations, roadmap), SECURITY.md,
+  CONTRIBUTING.md, `docs/DECISIONS.md` (verification table, tier assignment, new decisions
+  D13-D17), `docs/VERIFICATION.md` (rewritten for all current tools), `.env.example`.
+
 ## [0.15.0] - 2026-12-09
 
 ### Added
