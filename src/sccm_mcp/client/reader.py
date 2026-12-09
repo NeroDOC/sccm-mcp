@@ -32,9 +32,12 @@ from sccm_mcp.config import Settings
 from sccm_mcp.errors import AdminServiceError, NotFoundError, ValidationFailure
 from sccm_mcp.models import (
     Administrator,
+    AppDeployment,
     AppDeploymentResult,
     Application,
+    AutoDeploymentRule,
     BaselineAssignment,
+    ClientOperation,
     ClientStatus,
     Collection,
     CollectionMember,
@@ -43,27 +46,38 @@ from sccm_mcp.models import (
     CollectionRules,
     ComponentStatus,
     ConfigurationBaseline,
+    ConsoleUsage,
     Deployment,
     DeploymentResult,
     DeploymentResults,
     Device,
     DeviceHardware,
+    DeviceSecurity,
     Disk,
     DistributionPoint,
+    FleetSummary,
+    Folder,
     InstalledSoftware,
+    LowDiskDevice,
     MyPermissions,
+    NetworkAdapter,
     Page,
     PrimaryUser,
+    SecurityScope,
+    SiteAlert,
     SiteInfo,
     SitePackage,
     SiteSystemStatus,
+    SoftwareHit,
     SoftwareUpdate,
     StaleDevice,
     TaskSequence,
     UpdateCompliance,
+    UpdateDeployment,
     UpdateGroup,
     UpdateStatus,
     UpdateSyncStatus,
+    User,
 )
 
 M = TypeVar("M", bound=BaseModel)
@@ -516,6 +530,240 @@ class Reader:
         if out.roles is None:
             out.notice = "Roles, scopes and collections could not be read (lazy properties)."
         return out
+
+    async def list_users(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[User]:
+        where: list[Clause] = [Contains("Name", name_contains)] if name_contains else []
+        return await self._query(ent.USER, User, where=where, limit=limit, offset=offset)
+
+    async def list_auto_deployment_rules(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[AutoDeploymentRule]:
+        where: list[Clause] = [Contains("Name", name_contains)] if name_contains else []
+        return await self._query(
+            ent.AUTO_DEPLOYMENT, AutoDeploymentRule, where=where, limit=limit, offset=offset
+        )
+
+    async def list_update_deployments(
+        self, *, collection_id: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[UpdateDeployment]:
+        where: list[Clause] = (
+            [Eq("TargetCollectionID", validate_collection_id(collection_id))]
+            if collection_id
+            else []
+        )
+        return await self._query(
+            ent.UPDATE_DEPLOYMENT, UpdateDeployment, where=where, limit=limit, offset=offset
+        )
+
+    async def list_application_deployments(
+        self,
+        *,
+        collection_id: str | None = None,
+        name_contains: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[AppDeployment]:
+        where: list[Clause] = []
+        if collection_id:
+            where.append(Eq("TargetCollectionID", validate_collection_id(collection_id)))
+        if name_contains:
+            where.append(Contains("ApplicationName", name_contains))
+        return await self._query(
+            ent.APP_DEPLOYMENT, AppDeployment, where=where, limit=limit, offset=offset
+        )
+
+    async def list_security_scopes(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> Page[SecurityScope]:
+        return await self._query(ent.SECURITY_SCOPE, SecurityScope, limit=limit, offset=offset)
+
+    async def list_alerts(self, *, limit: int | None = None, offset: int = 0) -> Page[SiteAlert]:
+        return await self._query(ent.ALERT, SiteAlert, limit=limit, offset=offset)
+
+    async def list_folders(
+        self, *, object_type: int | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[Folder]:
+        where: list[Clause] = [Eq("ObjectType", object_type)] if object_type is not None else []
+        return await self._query(ent.FOLDER, Folder, where=where, limit=limit, offset=offset)
+
+    async def list_client_operations(
+        self, *, collection_id: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[ClientOperation]:
+        where: list[Clause] = (
+            [Eq("CollectionID", validate_collection_id(collection_id))] if collection_id else []
+        )
+        return await self._query(
+            ent.CLIENT_OPERATION, ClientOperation, where=where, limit=limit, offset=offset
+        )
+
+    async def get_device_network(
+        self, resource_id: int, *, all_adapters: bool = False
+    ) -> Page[NetworkAdapter]:
+        where: list[Clause] = [Eq("ResourceID", validate_id(resource_id))]
+        if not all_adapters:
+            where.append(Eq("IPEnabled", True))
+        return await self._query(ent.INV_NETWORK, NetworkAdapter, where=where, limit=50)
+
+    async def get_device_console_usage(self, resource_id: int) -> ConsoleUsage:
+        page = await self._query(
+            ent.INV_CONSOLE_USAGE,
+            ConsoleUsage,
+            where=[Eq("ResourceID", validate_id(resource_id))],
+            limit=1,
+        )
+        if not page.items:
+            raise NotFoundError(f"No console usage inventory for device {resource_id}.")
+        return page.items[0]
+
+    async def get_device_security(self, resource_id: int) -> DeviceSecurity:
+        rid = validate_id(resource_id)
+        tpm = (await self._inventory(ent.INV_TPM, rid) or [{}])[0]
+        volumes = await self._inventory(ent.INV_VOLUME, rid)
+        if not tpm and not volumes:
+            raise NotFoundError(f"No security inventory for device {rid}.")
+        return DeviceSecurity(
+            resource_id=rid,
+            tpm_present=bool(tpm),
+            tpm_enabled=tpm.get("IsEnabled_InitialValue"),
+            tpm_activated=tpm.get("IsActivated_InitialValue"),
+            tpm_owned=tpm.get("IsOwned_InitialValue"),
+            tpm_version=tpm.get("SpecVersion"),
+            tpm_manufacturer=tpm.get("ManufacturerVersionInfo"),
+            encryptable_volumes=len(volumes),
+            inventory_time=tpm.get("TimeStamp"),
+        )
+
+    async def _device_names(self, resource_ids: list[int]) -> dict[int, str | None]:
+        if not resource_ids:
+            return {}
+        data = await self._c.get(
+            ent.DEVICE_ACTIVITY.path,
+            build_params(
+                ent.DEVICE_ACTIVITY,
+                select=["ResourceID", "Name"],
+                where=[AnyOf(tuple(Eq("ResourceID", validate_id(i)) for i in resource_ids))],
+                top=len(resource_ids),
+                max_top=max(len(resource_ids), 1),
+            ),
+        )
+        return {r["ResourceID"]: r.get("Name") for r in _rows(data) if "ResourceID" in r}
+
+    async def find_devices_with_software(
+        self, product: str, *, limit: int | None = None
+    ) -> list[SoftwareHit]:
+        limit = min(limit or 25, 50)
+        data = await self._c.get(
+            ent.INV_SOFTWARE.path,
+            build_params(
+                ent.INV_SOFTWARE,
+                select=["ResourceID", "ProductName", "ProductVersion"],
+                where=[Contains("ProductName", product)],
+                top=limit,
+                max_top=50,
+            ),
+        )
+        rows = [r for r in _rows(data) if isinstance(r.get("ResourceID"), int)]
+        names = await self._device_names(sorted({r["ResourceID"] for r in rows}))
+        return [
+            SoftwareHit(
+                resource_id=r["ResourceID"],
+                device_name=names.get(r["ResourceID"]),
+                product=r.get("ProductName"),
+                version=r.get("ProductVersion"),
+            )
+            for r in rows
+        ]
+
+    async def find_devices_by_mac(self, mac: str) -> list[SoftwareHit]:
+        digits = re.sub(r"[:\-]", "", mac)
+        if not re.fullmatch(r"[0-9A-Fa-f]{12}", digits):
+            raise ValidationFailure("mac must be 12 hex digits, e.g. 00:15:5D:00:00:01.")
+        norm = ":".join(digits[i : i + 2] for i in range(0, 12, 2)).upper()
+        data = await self._c.get(
+            ent.INV_NETWORK.path,
+            build_params(
+                ent.INV_NETWORK,
+                select=["ResourceID", "MACAddress"],
+                where=[Eq("MACAddress", norm)],
+                top=20,
+                max_top=20,
+            ),
+        )
+        ids = sorted({r["ResourceID"] for r in _rows(data) if isinstance(r.get("ResourceID"), int)})
+        names = await self._device_names(ids)
+        return [SoftwareHit(resource_id=i, device_name=names.get(i), product=norm) for i in ids]
+
+    async def list_devices_low_disk(
+        self, *, free_mb_below: int = 10240, limit: int | None = None
+    ) -> list[LowDiskDevice]:
+        limit = min(limit or 25, 50)
+        if not 1 <= free_mb_below <= 100_000_000:
+            raise ValidationFailure("free_mb_below must be between 1 and 100000000.")
+        data = await self._c.get(
+            ent.INV_DISK.path,
+            build_params(
+                ent.INV_DISK,
+                select=["ResourceID", "DeviceID", "FreeSpace", "Size"],
+                where=[Eq("DriveType", 3), Lt("FreeSpace", free_mb_below)],
+                top=limit,
+                max_top=50,
+            ),
+        )
+        rows = [r for r in _rows(data) if isinstance(r.get("ResourceID"), int)]
+        names = await self._device_names(sorted({r["ResourceID"] for r in rows}))
+        return [
+            LowDiskDevice(
+                resource_id=r["ResourceID"],
+                device_name=names.get(r["ResourceID"]),
+                drive=r.get("DeviceID"),
+                free_mb=r.get("FreeSpace"),
+                size_mb=r.get("Size"),
+            )
+            for r in rows
+        ]
+
+    async def get_fleet_summary(self) -> FleetSummary:
+        """Counts by OS, OS build and client version over up to 5000 devices."""
+        cap, page_size = 5000, 1000
+        rows: list[dict[str, Any]] = []
+        while len(rows) < cap:
+            data = await self._c.get(
+                ent.DEVICE_ACTIVITY.path,
+                build_params(
+                    ent.DEVICE_ACTIVITY,
+                    select=["IsClient", "DeviceOS", "DeviceOSBuild", "ClientVersion"],
+                    top=page_size,
+                    skip=len(rows),
+                    max_top=page_size,
+                ),
+            )
+            got = _rows(data)
+            rows += got
+            if len(got) < page_size:
+                break
+        cut = len(rows) >= cap
+        rows = rows[:cap]
+
+        def tally(key: str) -> dict[str, int]:
+            out: dict[str, int] = {}
+            for r in rows:
+                label = str(r.get(key) or "unknown")
+                out[label] = out.get(label, 0) + 1
+            return dict(sorted(out.items(), key=lambda kv: -kv[1])[:30])
+
+        with_client = sum(1 for r in rows if r.get("IsClient"))
+        return FleetSummary(
+            devices=len(rows),
+            with_client=with_client,
+            without_client=len(rows) - with_client,
+            by_os=tally("DeviceOS"),
+            by_os_build=tally("DeviceOSBuild"),
+            by_client_version=tally("ClientVersion"),
+            truncated=cut,
+            notice=f"Only the first {cap} devices were counted." if cut else None,
+        )
 
     async def get_collection(self, collection_id: str) -> Collection:
         page = await self._query(

@@ -10,33 +10,47 @@ from pydantic import Field
 from sccm_mcp.context import AppContext
 from sccm_mcp.models import (
     Administrator,
+    AppDeployment,
     Application,
+    AutoDeploymentRule,
     BaselineAssignment,
+    ClientOperation,
     ClientStatus,
     Collection,
     CollectionMember,
     CollectionRules,
     ComponentStatus,
     ConfigurationBaseline,
+    ConsoleUsage,
     Deployment,
     DeploymentResults,
     Device,
     DeviceHardware,
+    DeviceSecurity,
     DistributionPoint,
+    FleetSummary,
+    Folder,
     InstalledSoftware,
+    LowDiskDevice,
     MyPermissions,
+    NetworkAdapter,
     Page,
     PrimaryUser,
+    SecurityScope,
+    SiteAlert,
     SiteInfo,
     SitePackage,
     SiteRef,
     SiteSystemStatus,
+    SoftwareHit,
     SoftwareUpdate,
     StaleDevice,
     TaskSequence,
     UpdateCompliance,
+    UpdateDeployment,
     UpdateGroup,
     UpdateSyncStatus,
+    User,
 )
 from sccm_mcp.tools.common import (
     READ_ONLY,
@@ -58,6 +72,16 @@ StatusCode = Annotated[
 LogonName = Annotated[
     str | None,
     Field(max_length=128, description="Account as DOMAIN\\user; default: the account in use."),
+]
+FolderType = Annotated[
+    int | None,
+    Field(ge=0, le=100000, description="Object type code, e.g. 5000 device collections."),
+]
+MacAddress = Annotated[
+    str, Field(pattern=r"^[0-9A-Fa-f:\-]{12,17}$", description="MAC address, 12 hex digits.")
+]
+ProductName = Annotated[
+    str, Field(min_length=2, max_length=100, description="Part of the product name.")
 ]
 StaleDays = Annotated[
     int, Field(ge=1, le=3650, description="Not seen for at least this many days.")
@@ -314,6 +338,255 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         return await ctx.site(site).reader.list_administrators(
             name_contains=name_contains, limit=limit, offset=offset
         )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_users",
+        title="List users",
+        annotations=READ_ONLY,
+    )
+    async def list_users(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[User]:
+        """List discovered users (name, UPN, mail), optionally filtered by name. Paginated."""
+        return await ctx.site(site).reader.list_users(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_auto_deployment_rules",
+        title="List automatic deployment rules",
+        annotations=READ_ONLY,
+    )
+    async def list_auto_deployment_rules(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[AutoDeploymentRule]:
+        """List automatic deployment rules (ADR): target collection, enabled flag, last run and last error. Paginated."""
+        return await ctx.site(site).reader.list_auto_deployment_rules(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_update_deployments",
+        title="List software update deployments",
+        annotations=READ_ONLY,
+    )
+    async def list_update_deployments(
+        collection_id: CollectionId | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[UpdateDeployment]:
+        """List software update deployments (name, target collection, start time, deadline), optionally for one collection. Paginated."""
+        return await ctx.site(site).reader.list_update_deployments(
+            collection_id=collection_id, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_application_deployments",
+        title="List application deployments",
+        annotations=READ_ONLY,
+    )
+    async def list_application_deployments(
+        collection_id: CollectionId | None = None,
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[AppDeployment]:
+        """List application deployments with deadline and purpose (offer_type), optionally for one collection or application name. Paginated."""
+        return await ctx.site(site).reader.list_application_deployments(
+            collection_id=collection_id, name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_security_scopes",
+        title="List security scopes",
+        annotations=READ_ONLY,
+    )
+    async def list_security_scopes(
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[SecurityScope]:
+        """List security scopes (name, number of objects and administrators). Paginated."""
+        return await ctx.site(site).reader.list_security_scopes(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_alerts",
+        title="List alerts",
+        annotations=READ_ONLY,
+    )
+    async def list_alerts(
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[SiteAlert]:
+        """List site alerts (state, severity, created, enabled). Paginated."""
+        return await ctx.site(site).reader.list_alerts(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_folders",
+        title="List console folders",
+        annotations=READ_ONLY,
+    )
+    async def list_folders(
+        object_type: FolderType = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[Folder]:
+        """List console folders, optionally for one object type (e.g. 5000 device collections, 5001 user collections). Paginated."""
+        return await ctx.site(site).reader.list_folders(
+            object_type=object_type, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_client_operations",
+        title="List client operations",
+        annotations=READ_ONLY,
+    )
+    async def list_client_operations(
+        collection_id: CollectionId | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[ClientOperation]:
+        """History of client operations started from the console (collection, who, when, raw action_type code, progress), optionally for one collection. Paginated."""
+        return await ctx.site(site).reader.list_client_operations(
+            collection_id=collection_id, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_network",
+        title="Get device network inventory",
+        annotations=READ_ONLY,
+    )
+    async def get_device_network(
+        resource_id: ResourceId,
+        all_adapters: bool = False,
+        site: Site = None,
+    ) -> Page[NetworkAdapter]:
+        """Network adapters of a device from inventory (IP, subnet, gateway, MAC, DHCP). By default only IP-enabled adapters."""
+        return await ctx.site(site).reader.get_device_network(
+            resource_id, all_adapters=all_adapters
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_console_usage",
+        title="Get device console usage",
+        annotations=READ_ONLY,
+    )
+    async def get_device_console_usage(
+        resource_id: ResourceId,
+        site: Site = None,
+    ) -> ConsoleUsage:
+        """Who uses a device: top console user, total console minutes and number of users, from inventory."""
+        return await ctx.site(site).reader.get_device_console_usage(resource_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_security",
+        title="Get device security inventory",
+        annotations=READ_ONLY,
+    )
+    async def get_device_security(
+        resource_id: ResourceId,
+        site: Site = None,
+    ) -> DeviceSecurity:
+        """TPM state (enabled, activated, owned, spec version) and number of encryptable volumes of a device from inventory."""
+        return await ctx.site(site).reader.get_device_security(resource_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="find_devices_by_mac",
+        title="Find devices by MAC address",
+        annotations=READ_ONLY,
+    )
+    async def find_devices_by_mac(
+        mac: MacAddress,
+        site: Site = None,
+    ) -> list[SoftwareHit]:
+        """Find devices that report a network adapter with this MAC address (00:15:5D:00:00:01 or 00-15-5D-00-00-01). resource_id and device_name are filled; product holds the normalised MAC."""
+        return await ctx.site(site).reader.find_devices_by_mac(mac)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="find_devices_with_software",
+        title="Find devices with a software product",
+        annotations=READ_ONLY,
+    )
+    async def find_devices_with_software(
+        product: ProductName,
+        limit: Annotated[
+            int | None, Field(ge=1, le=50, description="Max rows (default 25).")
+        ] = None,
+        site: Site = None,
+    ) -> list[SoftwareHit]:
+        """Fleet-wide search: devices whose inventory has a product whose name contains the text, with name and version. At most 50 rows; narrow the text to see others."""
+        return await ctx.site(site).reader.find_devices_with_software(product, limit=limit)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_devices_low_disk",
+        title="List devices with low disk space",
+        annotations=READ_ONLY,
+    )
+    async def list_devices_low_disk(
+        free_mb_below: Annotated[
+            int, Field(ge=1, le=100000000, description="Free space threshold in MB.")
+        ] = 10240,
+        limit: Annotated[
+            int | None, Field(ge=1, le=50, description="Max rows (default 25).")
+        ] = None,
+        site: Site = None,
+    ) -> list[LowDiskDevice]:
+        """List local disks (drive type 3) with less free space than the threshold (default 10 GB) and the device they belong to, from hardware inventory. At most 50 rows."""
+        return await ctx.site(site).reader.list_devices_low_disk(
+            free_mb_below=free_mb_below, limit=limit
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_fleet_summary",
+        title="Get fleet summary",
+        annotations=READ_ONLY,
+    )
+    async def get_fleet_summary(
+        site: Site = None,
+    ) -> FleetSummary:
+        """Counts of devices with and without a client, by operating system, OS build and client version (first 5000 devices)."""
+        return await ctx.site(site).reader.get_fleet_summary()
 
     @register_tool(
         mcp,

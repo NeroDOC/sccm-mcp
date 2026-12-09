@@ -592,3 +592,167 @@ async def test_my_permissions_with_rows_and_without_name(api: respx.MockRouter) 
         await call(unverified_server(), "get_my_permissions")
     listing = await call(unverified_server(), "list_administrators", {"name_contains": "ali"})
     assert listing["items"][0]["logon_name"] == "CORP\\alice"
+
+
+LISTS = [
+    (
+        "list_users",
+        "SMS_R_User",
+        {"Name": "inner\\bob", "Mail": "bob@x.com"},
+        "mail",
+        "bob@x.com",
+        {},
+    ),
+    (
+        "list_auto_deployment_rules",
+        "SMS_AutoDeployment",
+        {"AutoDeploymentID": 4, "Name": "ADR", "AutoDeploymentEnabled": True},
+        "enabled",
+        True,
+        {},
+    ),
+    (
+        "list_update_deployments",
+        "SMS_UpdatesAssignment",
+        {"AssignmentID": 1, "AssignmentName": "Patch", "TargetCollectionID": "ABC00001"},
+        "collection_id",
+        "ABC00001",
+        {"collection_id": "ABC00001"},
+    ),
+    (
+        "list_application_deployments",
+        "SMS_ApplicationAssignment",
+        {"AssignmentID": 1, "ApplicationName": "Tool", "OfferTypeID": 2},
+        "offer_type",
+        2,
+        {"name_contains": "Too"},
+    ),
+    (
+        "list_security_scopes",
+        "SMS_SecuredCategory",
+        {"CategoryID": "ABC00003", "CategoryName": "Default", "NumberOfObjects": 79},
+        "objects",
+        79,
+        {},
+    ),
+    (
+        "list_alerts",
+        "SMS_Alert",
+        {"ID": 1, "Name": "DbFree", "AlertState": 5, "Severity": 2},
+        "severity",
+        2,
+        {},
+    ),
+    (
+        "list_folders",
+        "SMS_ObjectContainerNode",
+        {"ContainerNodeID": 1, "Name": "DEP", "ObjectType": 5000},
+        "object_type",
+        5000,
+        {"object_type": 5000},
+    ),
+    (
+        "list_client_operations",
+        "SMS_ClientOperationStatus",
+        {"ID": 9, "PrimaryActionType": 22, "TotalClients": 3},
+        "action_type",
+        22,
+        {"collection_id": "ABC00001"},
+    ),
+]
+
+
+@pytest.mark.parametrize(("tool", "cls", "row", "key", "expected", "args"), LISTS)
+async def test_batch3_list_tools(
+    server: Any,
+    api: respx.MockRouter,
+    tool: str,
+    cls: str,
+    row: dict[str, Any],
+    key: str,
+    expected: Any,
+    args: dict[str, Any],
+) -> None:
+    route = api.get(f"/wmi/{cls}").respond(json={"value": [row]})
+    out = await call(server, tool, args)
+    assert out["items"][0][key] == expected and route.called
+
+
+async def test_device_inventory_tools(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_G_System_NETWORK_ADAPTER_CONFIGURATION").respond(
+        json={
+            "value": [
+                {
+                    "MACAddress": "00:15:5D:00:00:01",
+                    "IPAddress": ["10.0.0.5"],
+                    "IPEnabled": True,
+                    "ResourceID": 7,
+                }
+            ]
+        }
+    )
+    out = await call(server, "get_device_network", {"resource_id": 7})
+    assert out["items"][0]["ip_addresses"] == ["10.0.0.5"]
+    api.get("/wmi/SMS_G_System_SYSTEM_CONSOLE_USAGE").respond(
+        json={"value": [{"TopConsoleUser": "corp\\jdoe", "TotalConsoleTime": 120}]}
+    )
+    assert (await call(server, "get_device_console_usage", {"resource_id": 7}))[
+        "top_user"
+    ] == "corp\\jdoe"
+    api.get("/wmi/SMS_G_System_TPM").respond(
+        json={"value": [{"IsEnabled_InitialValue": True, "SpecVersion": "2.0"}]}
+    )
+    api.get("/wmi/SMS_G_System_ENCRYPTABLE_VOLUME").respond(
+        json={"value": [{"DeviceID": "v1"}, {"DeviceID": "v2"}]}
+    )
+    sec = await call(server, "get_device_security", {"resource_id": 7})
+    assert sec["tpm_present"] and sec["tpm_enabled"] is True and sec["encryptable_volumes"] == 2
+
+
+async def test_fleet_search_tools(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_G_System_INSTALLED_SOFTWARE").respond(
+        json={"value": [{"ResourceID": 7, "ProductName": "Flock", "ProductVersion": "2.2"}]}
+    )
+    names = api.get("/wmi/SMS_CombinedDeviceResources").respond(
+        json={"value": [{"ResourceID": 7, "Name": "PC-1"}]}
+    )
+    hits = await call(server, "find_devices_with_software", {"product": "Flo"})
+    hit = (hits if isinstance(hits, list) else hits["result"])[0]
+    assert hit["device_name"] == "PC-1" and hit["version"] == "2.2"
+    assert "ResourceID eq 7" in names.calls.last.request.url.params["$filter"]
+    api.get("/wmi/SMS_G_System_NETWORK_ADAPTER_CONFIGURATION").respond(
+        json={"value": [{"ResourceID": 7, "MACAddress": "00:15:5D:00:00:01"}]}
+    )
+    macs = await call(server, "find_devices_by_mac", {"mac": "00-15-5d-00-00-01"})
+    assert (macs if isinstance(macs, list) else macs["result"])[0]["device_name"] == "PC-1"
+    with pytest.raises(ToolError):
+        await call(server, "find_devices_by_mac", {"mac": "nope"})
+    disk = api.get("/wmi/SMS_G_System_LOGICAL_DISK").respond(
+        json={"value": [{"ResourceID": 7, "DeviceID": "C:", "FreeSpace": 900, "Size": 100000}]}
+    )
+    low = await call(server, "list_devices_low_disk", {"free_mb_below": 1000})
+    assert (low if isinstance(low, list) else low["result"])[0]["drive"] == "C:"
+    flt = disk.calls.last.request.url.params["$filter"]
+    assert "DriveType eq 3" in flt and "FreeSpace lt 1000" in flt
+
+
+async def test_fleet_summary_counts(server: Any, api: respx.MockRouter) -> None:
+    rows = [
+        {
+            "IsClient": True,
+            "DeviceOS": "Windows 10",
+            "DeviceOSBuild": "10.0.1",
+            "ClientVersion": "5.0",
+        },
+        {
+            "IsClient": True,
+            "DeviceOS": "Windows 10",
+            "DeviceOSBuild": "10.0.1",
+            "ClientVersion": "5.0",
+        },
+        {"IsClient": False, "DeviceOS": None, "DeviceOSBuild": None, "ClientVersion": None},
+    ]
+    api.get("/wmi/SMS_CombinedDeviceResources").respond(json={"value": rows})
+    out = await call(server, "get_fleet_summary")
+    assert out["devices"] == 3 and out["with_client"] == 2 and out["without_client"] == 1
+    assert out["by_os"] == {"Windows 10": 2, "unknown": 1} and not out["truncated"]

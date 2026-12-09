@@ -411,3 +411,155 @@ class MyPermissions(BaseModel):
     security_scopes: list[str] | None = None
     collections: list[str] | None = None
     notice: str | None = None
+
+
+class User(_Model):
+    name: Str = Field(None, validation_alias="Name")
+    full_name: Str = Field(None, validation_alias="FullUserName")
+    user_name: Str = Field(None, validation_alias="UserName")
+    unique_name: Str = Field(None, validation_alias="UniqueUserName")
+    mail: Str = Field(None, validation_alias="Mail")
+    upn: Str = Field(None, validation_alias="UserPrincipalName")
+    domain: Str = Field(None, validation_alias="FullDomainName")
+    created: Str = Field(None, validation_alias="CreationDate")
+
+
+class AutoDeploymentRule(_Model):
+    rule_id: int | None = Field(None, validation_alias="AutoDeploymentID")
+    name: Str = Field(None, validation_alias="Name")
+    description: Str = Field(None, validation_alias="Description")
+    collection_id: Str = Field(None, validation_alias="CollectionID")
+    enabled: bool | None = Field(None, validation_alias="AutoDeploymentEnabled")
+    last_run: Str = Field(None, validation_alias="LastRunTime")
+    last_error_code: int | None = Field(None, validation_alias="LastErrorCode")
+    last_error_time: Str = Field(None, validation_alias="LastErrorTime")
+
+
+class UpdateDeployment(_Model):
+    assignment_id: int | None = Field(None, validation_alias="AssignmentID")
+    name: Str = Field(None, validation_alias="AssignmentName")
+    deployment_id: Str = Field(None, validation_alias="AssignmentUniqueID")
+    collection_id: Str = Field(None, validation_alias="TargetCollectionID")
+    created: Str = Field(None, validation_alias="CreationTime")
+    start: Str = Field(None, validation_alias="StartTime")
+    deadline: Str = Field(None, validation_alias="EnforcementDeadline")
+    enabled: bool | None = Field(None, validation_alias="Enabled")
+    modified: Str = Field(None, validation_alias="LastModificationTime")
+    modified_by: Str = Field(None, validation_alias="LastModifiedBy")
+
+
+class AppDeployment(_Model):
+    assignment_id: int | None = Field(None, validation_alias="AssignmentID")
+    name: Str = Field(None, validation_alias="AssignmentName")
+    application: Str = Field(None, validation_alias="ApplicationName")
+    deployment_id: Str = Field(None, validation_alias="AssignmentUniqueID")
+    collection_id: Str = Field(None, validation_alias="TargetCollectionID")
+    collection_name: Str = Field(None, validation_alias="CollectionName")
+    created: Str = Field(None, validation_alias="CreationTime")
+    start: Str = Field(None, validation_alias="StartTime")
+    deadline: Str = Field(None, validation_alias="EnforcementDeadline")
+    offer_type: int | None = Field(
+        None, validation_alias="OfferTypeID", description="0 required, 2 available"
+    )
+    enabled: bool | None = Field(None, validation_alias="Enabled")
+
+
+class SecurityScope(_Model):
+    scope_id: Str = Field(None, validation_alias="CategoryID")
+    name: Str = Field(None, validation_alias="CategoryName")
+    description: Str = Field(None, validation_alias="CategoryDescription")
+    objects: int | None = Field(None, validation_alias="NumberOfObjects")
+    admins: int | None = Field(None, validation_alias="NumberOfAdmins")
+
+
+class SiteAlert(_Model):
+    alert_id: int | None = Field(None, validation_alias="ID")
+    name: Str = Field(None, validation_alias="Name")
+    state: int | None = Field(None, validation_alias="AlertState")
+    severity: int | None = Field(None, validation_alias="Severity")
+    created: Str = Field(None, validation_alias="DateCreated")
+    modified: Str = Field(None, validation_alias="DateLastModified")
+    enabled: bool | None = Field(None, validation_alias="Enabled")
+    feature_area: int | None = Field(None, validation_alias="FeatureArea")
+    modified_by: Str = Field(None, validation_alias="LastModifiedBy")
+
+
+class Folder(_Model):
+    folder_id: int | None = Field(None, validation_alias="ContainerNodeID")
+    name: Str = Field(None, validation_alias="Name")
+    object_type: int | None = Field(None, validation_alias="ObjectType")
+    object_type_name: Str = Field(None, validation_alias="ObjectTypeName")
+    parent_id: int | None = Field(None, validation_alias="ParentContainerNodeID")
+
+
+class ClientOperation(_Model):
+    operation_id: int | None = Field(None, validation_alias="ID")
+    collection_id: Str = Field(None, validation_alias="CollectionID")
+    created_by: Str = Field(None, validation_alias="CreatedBy")
+    action_type: int | None = Field(
+        None, validation_alias="PrimaryActionType", description="Raw ConfigMgr code"
+    )
+    requested: Str = Field(None, validation_alias="RequestedTime")
+    state: int | None = Field(None, validation_alias="State")
+    total_clients: int | None = Field(None, validation_alias="TotalClients")
+    completed_clients: int | None = Field(None, validation_alias="CompletedClients")
+    expired: bool | None = Field(None, validation_alias="IsExpired")
+    updated: Str = Field(None, validation_alias="TimeLastUpdated")
+
+
+class NetworkAdapter(_Model):
+    host_name: Str = Field(None, validation_alias="DNSHostName")
+    ip_addresses: StrList = Field(None, validation_alias="IPAddress")
+    subnets: StrList = Field(None, validation_alias="IPSubnet")
+    gateways: StrList = Field(None, validation_alias="DefaultIPGateway")
+    mac: Str = Field(None, validation_alias="MACAddress")
+    dhcp: bool | None = Field(None, validation_alias="DHCPEnabled")
+    dns_domain: Str = Field(None, validation_alias="DNSDomain")
+    ip_enabled: bool | None = Field(None, validation_alias="IPEnabled")
+    service: Str = Field(None, validation_alias="ServiceName")
+
+
+class DeviceSecurity(BaseModel):
+    resource_id: int
+    tpm_present: bool
+    tpm_enabled: bool | None = None
+    tpm_activated: bool | None = None
+    tpm_owned: bool | None = None
+    tpm_version: Str = None
+    tpm_manufacturer: Str = None
+    encryptable_volumes: int
+    inventory_time: Str = None
+    notice: str = "Encryption state (BitLocker on/off) is not in hardware inventory by default."
+
+
+class ConsoleUsage(_Model):
+    top_user: Str = Field(None, validation_alias="TopConsoleUser")
+    total_minutes: int | None = Field(None, validation_alias="TotalConsoleTime")
+    users: int | None = Field(None, validation_alias="TotalConsoleUsers")
+    inventory_time: Str = Field(None, validation_alias="TimeStamp")
+
+
+class SoftwareHit(BaseModel):
+    resource_id: int
+    device_name: str | None = None
+    product: str | None = None
+    version: str | None = None
+
+
+class FleetSummary(BaseModel):
+    devices: int
+    with_client: int
+    without_client: int
+    by_os: dict[str, int]
+    by_os_build: dict[str, int]
+    by_client_version: dict[str, int]
+    truncated: bool
+    notice: str | None = None
+
+
+class LowDiskDevice(BaseModel):
+    resource_id: int
+    device_name: str | None = None
+    drive: str | None = None
+    free_mb: int | None = None
+    size_mb: int | None = None
