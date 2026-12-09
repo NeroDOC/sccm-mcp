@@ -21,7 +21,7 @@ Fifteen read tools verified on two live sites:
   is listed with the observed reason.
 
 ### Changed
-- OData values may contain `:` and `\\` (MAC addresses, DOMAIN\\user); `lt` also compares numbers.
+- OData values may contain `:` and `\` (MAC addresses, DOMAIN\user); `lt` also compares numbers.
 - `IPEnabled` cannot be used in a `$filter` on this class (the site answers 404), so
   `get_device_network` filters it in the server.
 
