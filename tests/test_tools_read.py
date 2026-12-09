@@ -440,3 +440,126 @@ async def test_list_baseline_assignments_by_collection(server: Any, api: respx.M
     assert "TargetCollectionID" in str(route.calls.last.request.url)
     with pytest.raises(ToolError, match="string_pattern_mismatch"):
         await call(server, "list_baseline_assignments", {"collection_id": "bad id"})
+
+
+async def test_list_stale_devices_uses_cutoff_and_client_flag(
+    server: Any, api: respx.MockRouter
+) -> None:
+    route = api.get("/wmi/SMS_CombinedDeviceResources").respond(
+        json={
+            "value": [
+                {
+                    "ResourceID": 7,
+                    "Name": "OLD-1",
+                    "IsClient": True,
+                    "LastActiveTime": "2026-01-01T00:00:00Z",
+                }
+            ]
+        }
+    )
+    out = await call(server, "list_stale_devices", {"days": 45})
+    assert out["items"][0]["name"] == "OLD-1"
+    flt = route.calls.last.request.url.params["$filter"]
+    assert "IsClient eq true" in flt and "LastActiveTime lt 20" in flt and flt.endswith("Z")
+    await call(server, "list_stale_devices", {"no_client": True})
+    assert route.calls.last.request.url.params["$filter"] == "IsClient eq false"
+    with pytest.raises(ToolError):
+        await call(server, "list_stale_devices", {"days": 0})
+
+
+async def test_list_software_updates_defaults_and_kb_filter(
+    server: Any, api: respx.MockRouter
+) -> None:
+    route = api.get("/wmi/SMS_SoftwareUpdate").respond(
+        json={
+            "value": [
+                {
+                    "CI_ID": 1,
+                    "ArticleID": "5031539",
+                    "LocalizedDisplayName": "KB5031539",
+                    "NumMissing": 3,
+                    "NumTotal": 10,
+                }
+            ]
+        }
+    )
+    out = await call(server, "list_software_updates", {"article_id": "5031539"})
+    assert out["items"][0]["missing"] == 3
+    flt = route.calls.last.request.url.params["$filter"]
+    assert "IsExpired eq false" in flt and "IsSuperseded eq false" in flt
+    assert "NumMissing gt 0" in flt and "ArticleID eq '5031539'" in flt
+    await call(server, "list_software_updates", {"missing_only": False, "include_superseded": True})
+    flt = route.calls.last.request.url.params["$filter"]
+    assert "NumMissing" not in flt and "IsSuperseded" not in flt
+    with pytest.raises(ToolError):
+        await call(server, "list_software_updates", {"article_id": "1' or 1 eq 1"})
+
+
+async def test_site_health_tools(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_SiteSystemSummarizer").respond(
+        json={
+            "value": [
+                {
+                    "SiteSystem": '["Display=\\\\CM01.CONTOSO.COM\\"]MSWNET:["SMS_SITE=ABC"]\\\\CM01.CONTOSO.COM\\',
+                    "Role": "SMS Component Server",
+                    "Status": 0,
+                    "PercentFree": 22,
+                }
+            ]
+        }
+    )
+    out = await call(server, "list_site_systems")
+    assert out["items"][0]["server"] == "CM01.CONTOSO.COM" and "site_system" not in out["items"][0]
+    route = api.get("/wmi/SMS_ComponentSummarizer").respond(
+        json={
+            "value": [
+                {"ComponentName": "SMS_AD_SYSTEM_DISCOVERY_AGENT", "Errors": 0, "Warnings": 3}
+            ]
+        }
+    )
+    out = await call(server, "list_component_status")
+    assert out["items"][0]["warnings"] == 3
+    assert route.calls.last.request.url.params["$filter"] == "(Errors gt 0 or Warnings gt 0)"
+    await call(server, "list_component_status", {"problems_only": False})
+    assert "$filter" not in route.calls.last.request.url.params
+
+
+async def test_update_groups_sync_dps_packages(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_AuthorizationList").respond(
+        json={
+            "value": [
+                {
+                    "CI_ID": 2,
+                    "LocalizedDisplayName": "SUG 2026-12",
+                    "NumberOfUpdates": 40,
+                    "PercentCompliant": 97.5,
+                }
+            ]
+        }
+    )
+    assert (await call(server, "list_update_groups"))["items"][0]["updates"] == 40
+    api.get("/wmi/SMS_SUPSyncStatus").respond(
+        json={
+            "value": [
+                {
+                    "SiteCode": "ABC",
+                    "WSUSServerName": "wsus01",
+                    "SyncCatalogVersion": 3227,
+                    "LastSuccessfulSyncTime": "2026-12-08T22:40:38Z",
+                }
+            ]
+        }
+    )
+    sync = await call(server, "get_update_sync_status")
+    assert (sync[0] if isinstance(sync, list) else sync["result"][0])["wsus_server"] == "wsus01"
+    route = api.get("/wmi/SMS_SystemResourceList").respond(
+        json={"value": [{"ServerName": "DP01", "SiteCode": "ABC", "SslState": 0}]}
+    )
+    assert (await call(server, "list_distribution_points"))["items"][0]["server"] == "DP01"
+    assert "SMS Distribution Point" in route.calls.last.request.url.params["$filter"]
+    api.get("/wmi/SMS_Package").respond(
+        json={"value": [{"PackageID": "ABC00001", "Name": "Tool", "PackageSize": 100}]}
+    )
+    assert (await call(server, "list_packages", {"name_contains": "Too"}))["items"][0][
+        "size_kb"
+    ] == 100

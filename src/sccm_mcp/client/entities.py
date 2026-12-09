@@ -246,3 +246,128 @@ BASELINE_ASSIGNMENT = Entity(
         }
     ),
 )
+
+# Batch 2, all verified live on two sites (see docs/ROADMAP.md).
+DEVICE_ACTIVITY = Entity(
+    "wmi/SMS_CombinedDeviceResources",
+    frozenset(
+        {
+            "ResourceID",
+            "Name",
+            "IsClient",
+            "IsActive",
+            "LastActiveTime",
+            "LastLogonUser",
+            "DeviceOS",
+            "DeviceOSBuild",
+            "ClientVersion",
+            "ADLastLogonTime",
+        }
+    ),
+)
+SOFTWARE_UPDATE = Entity(
+    "wmi/SMS_SoftwareUpdate",
+    frozenset(
+        {
+            "CI_ID",
+            "ArticleID",
+            "BulletinID",
+            "LocalizedDisplayName",
+            "Severity",
+            "DatePosted",
+            "IsDeployed",
+            "IsExpired",
+            "IsSuperseded",
+            "NumMissing",
+            "NumPresent",
+            "NumTotal",
+            "NumUnknown",
+        }
+    ),
+)
+UPDATE_GROUP = Entity(
+    "wmi/SMS_AuthorizationList",
+    frozenset(
+        {
+            "CI_ID",
+            "LocalizedDisplayName",
+            "NumberOfUpdates",
+            "IsDeployed",
+            "NumCompliant",
+            "NumNonCompliant",
+            "NumUnknown",
+            "PercentCompliant",
+            "LastStatusTime",
+            "DateCreated",
+            "DateLastModified",
+        }
+    ),
+)
+SITE_SYSTEM_ROLE = Entity(
+    "wmi/SMS_SystemResourceList",
+    frozenset({"ServerName", "SiteCode", "RoleName", "SslState"}),
+)
+PACKAGE = Entity(
+    "wmi/SMS_Package",
+    frozenset(
+        {
+            "PackageID",
+            "Name",
+            "Version",
+            "Manufacturer",
+            "Description",
+            "PackageSize",
+            "LastRefreshTime",
+            "SourceDate",
+            "NumOfPrograms",
+        }
+    ),
+)
+SITE_SYSTEM_STATUS = Entity(
+    "wmi/SMS_SiteSystemSummarizer",
+    frozenset(
+        {
+            "SiteSystem",
+            "Role",
+            "Status",
+            "AvailabilityState",
+            "PercentFree",
+            "BytesFree",
+            "BytesTotal",
+            "SiteCode",
+            "DownSince",
+        }
+    ),
+)
+COMPONENT_STATUS = Entity(
+    "wmi/SMS_ComponentSummarizer",
+    frozenset(
+        {
+            "ComponentName",
+            "MachineName",
+            "State",
+            "Status",
+            "AvailabilityState",
+            "Errors",
+            "Warnings",
+            "Infos",
+            "LastContacted",
+            "SiteCode",
+        }
+    ),
+)
+SUP_SYNC = Entity(
+    "wmi/SMS_SUPSyncStatus",
+    frozenset(
+        {
+            "SiteCode",
+            "WSUSServerName",
+            "WSUSSourceServer",
+            "LastSuccessfulSyncTime",
+            "LastSyncState",
+            "LastSyncStateTime",
+            "LastSyncErrorCode",
+            "SyncCatalogVersion",
+        }
+    ),
+)
