@@ -14,7 +14,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 27 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
+| `read` | default | 44 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
 
@@ -243,6 +243,22 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `list_packages` | `wmi/SMS_Package` | "List packages whose name contains Tool." |
 | `list_site_systems` | `wmi/SMS_SiteSystemSummarizer` | "Which site systems are unhealthy or low on disk?" |
 | `list_component_status` | `wmi/SMS_ComponentSummarizer` | "Which site components report errors or warnings?" |
+| `get_fleet_summary` | `wmi/SMS_CombinedDeviceResources` | "How many devices per OS build and client version?" |
+| `find_devices_with_software` | `wmi/SMS_G_System_INSTALLED_SOFTWARE` | "Which devices have Chrome installed?" |
+| `find_devices_by_mac` | `wmi/SMS_G_System_NETWORK_ADAPTER_CONFIGURATION` | "Which device has MAC 00:15:5D:00:00:01?" |
+| `list_devices_low_disk` | `wmi/SMS_G_System_LOGICAL_DISK` | "Which disks have under 10 GB free?" |
+| `get_device_network` | `wmi/SMS_G_System_NETWORK_ADAPTER_CONFIGURATION` | "What IP and MAC does PC-0001 have?" |
+| `get_device_console_usage` | `wmi/SMS_G_System_SYSTEM_CONSOLE_USAGE` | "Who mostly uses PC-0001?" |
+| `get_device_security` | `wmi/SMS_G_System_TPM`, `_ENCRYPTABLE_VOLUME` | "Is the TPM enabled on PC-0001?" |
+| `list_users` | `wmi/SMS_R_User` | "Find users named Ivan." |
+| `list_auto_deployment_rules` | `wmi/SMS_AutoDeployment` | "Which ADRs failed last run?" |
+| `list_update_deployments` | `wmi/SMS_UpdatesAssignment` | "What update deployments target collection ABC00012?" |
+| `list_application_deployments` | `wmi/SMS_ApplicationAssignment` | "Which apps are required on collection ABC00012?" |
+| `list_security_scopes` | `wmi/SMS_SecuredCategory` | "Which security scopes exist?" |
+| `list_alerts` | `wmi/SMS_Alert` | "Any active site alerts?" |
+| `list_folders` | `wmi/SMS_ObjectContainerNode` | "Show device collection folders." |
+| `list_client_operations` | `wmi/SMS_ClientOperationStatus` | "Which client operations ran on collection ABC00012?" |
+| `get_my_permissions`, `list_administrators` | `wmi/SMS_Admin` | **Unverified** (needs Read on Administrative Users). Explains empty results caused by security scopes |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
 All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`

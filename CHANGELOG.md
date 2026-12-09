@@ -4,6 +4,27 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-09
+
+### Added
+Fifteen read tools verified on two live sites:
+- Fleet: `get_fleet_summary` (by OS, build, client version), `find_devices_with_software`,
+  `find_devices_by_mac`, `list_devices_low_disk`.
+- Device inventory: `get_device_network`, `get_device_console_usage`, `get_device_security` (TPM,
+  encryptable volumes).
+- `list_users`; `list_auto_deployment_rules`, `list_update_deployments`,
+  `list_application_deployments`; `list_security_scopes`, `list_alerts`, `list_folders`;
+  `list_client_operations` (history with the raw action type code).
+- `get_my_permissions` and `list_administrators`: unverified (hidden unless
+  `SCCM_MCP_ENABLE_UNVERIFIED=true`); `SMS_Admin` returns no rows for the test account.
+- `docs/ROADMAP.md` is now a full catalogue; what could not be built with the maintainer's rights
+  is listed with the observed reason.
+
+### Changed
+- OData values may contain `:` and `\\` (MAC addresses, DOMAIN\\user); `lt` also compares numbers.
+- `IPEnabled` cannot be used in a `$filter` on this class (the site answers 404), so
+  `get_device_network` filters it in the server.
+
 ## [0.14.0] - 2026-12-09
 
 ### Added

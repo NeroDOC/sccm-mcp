@@ -684,7 +684,7 @@ async def test_device_inventory_tools(server: Any, api: respx.MockRouter) -> Non
             "value": [
                 {
                     "MACAddress": "00:15:5D:00:00:01",
-                    "IPAddress": ["10.0.0.5"],
+                    "IPAddress": "10.0.0.5",
                     "IPEnabled": True,
                     "ResourceID": 7,
                 }
@@ -692,7 +692,7 @@ async def test_device_inventory_tools(server: Any, api: respx.MockRouter) -> Non
         }
     )
     out = await call(server, "get_device_network", {"resource_id": 7})
-    assert out["items"][0]["ip_addresses"] == ["10.0.0.5"]
+    assert out["items"][0]["ip_addresses"] == "10.0.0.5"
     api.get("/wmi/SMS_G_System_SYSTEM_CONSOLE_USAGE").respond(
         json={"value": [{"TopConsoleUser": "corp\\jdoe", "TotalConsoleTime": 120}]}
     )

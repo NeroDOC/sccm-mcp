@@ -509,9 +509,9 @@ class ClientOperation(_Model):
 
 class NetworkAdapter(_Model):
     host_name: Str = Field(None, validation_alias="DNSHostName")
-    ip_addresses: StrList = Field(None, validation_alias="IPAddress")
-    subnets: StrList = Field(None, validation_alias="IPSubnet")
-    gateways: StrList = Field(None, validation_alias="DefaultIPGateway")
+    ip_addresses: Str = Field(None, validation_alias="IPAddress", description="Comma separated")
+    subnets: Str = Field(None, validation_alias="IPSubnet")
+    gateways: Str = Field(None, validation_alias="DefaultIPGateway")
     mac: Str = Field(None, validation_alias="MACAddress")
     dhcp: bool | None = Field(None, validation_alias="DHCPEnabled")
     dns_domain: Str = Field(None, validation_alias="DNSDomain")

@@ -601,10 +601,17 @@ class Reader:
     async def get_device_network(
         self, resource_id: int, *, all_adapters: bool = False
     ) -> Page[NetworkAdapter]:
-        where: list[Clause] = [Eq("ResourceID", validate_id(resource_id))]
+        # IPEnabled cannot be used in $filter (the site answers 404), so it is applied here.
+        page = await self._query(
+            ent.INV_NETWORK,
+            NetworkAdapter,
+            where=[Eq("ResourceID", validate_id(resource_id))],
+            limit=50,
+        )
         if not all_adapters:
-            where.append(Eq("IPEnabled", True))
-        return await self._query(ent.INV_NETWORK, NetworkAdapter, where=where, limit=50)
+            page.items = [a for a in page.items if a.ip_enabled]
+            page.count = len(page.items)
+        return page
 
     async def get_device_console_usage(self, resource_id: int) -> ConsoleUsage:
         page = await self._query(
