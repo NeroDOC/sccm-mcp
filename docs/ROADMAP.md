@@ -6,11 +6,11 @@ Microsoft documentation and general ConfigMgr knowledge; each one must be checke
 `$metadata` and real rows before it ships. Anything that needs rights the test account lacks stays
 unverified.
 
-## Have (24 tools)
+## Have (32 tools)
 
 | Tier | Tools |
 |---|---|
-| read (19) | `list_sites`, `get_site_info`, `get_device`, `search_devices`, `get_device_collections`, `get_client_status`, `get_primary_users`, `get_device_hardware`, `get_device_software`, `get_device_update_compliance`, `list_collections`, `get_collection_members`, `get_collection_rules`, `list_applications`, `list_deployments`, `get_deployment_results`, `list_task_sequences`, `list_configuration_baselines`, `list_baseline_assignments` |
+| read (27) | `list_sites`, `get_site_info`, `get_device`, `search_devices`, `get_device_collections`, `get_client_status`, `get_primary_users`, `get_device_hardware`, `get_device_software`, `get_device_update_compliance`, `list_collections`, `get_collection_members`, `get_collection_rules`, `list_applications`, `list_deployments`, `get_deployment_results`, `list_task_sequences`, `list_configuration_baselines`, `list_baseline_assignments`, `list_stale_devices`, `list_software_updates`, `list_update_groups`, `get_update_sync_status`, `list_distribution_points`, `list_packages`, `list_site_systems`, `list_component_status` |
 | write (4) | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified: the test account has no Create right) |
 | destructive (1) | `delete_devices` |
 
@@ -18,14 +18,14 @@ unverified.
 
 | Domain | Tools |
 |---|---|
-| Devices | search by MAC/IP; `list_stale_devices` (no heartbeat for N days); network adapters; logged-on users; device variables; boundary / site assignment |
+| Devices | search by MAC/IP; network adapters; logged-on users; device variables; boundary / site assignment |
 | Users | `list_users`, `get_user`, user-device relationships |
 | Collections | collection variables; maintenance windows; folder tree; evaluation schedule |
 | Software | application details with deployment types; packages and programs; boot images, OS images; driver packages; task sequence steps (lazy property, needs a workaround) |
-| Updates | `list_software_updates` (by KB, severity, superseded); update groups; automatic deployment rules; compliance per collection; SUP sync status |
-| Content | distribution points and groups; content distribution status |
+| Updates | automatic deployment rules; compliance per collection; update group contents |
+| Content | distribution point groups; content distribution status |
 | Compliance | baseline results per device |
-| Infrastructure | site systems; component and site system status; status messages; boundaries and boundary groups; client settings; administrators and roles; alerts |
+| Infrastructure | status messages; boundary groups (`SMS_Boundary` is not exposed by AdminService, 404); client settings; administrators and roles; alerts |
 | Fleet reports | distribution by OS/build and client version; devices low on disk; "who has product X" per collection; scripts and their execution results |
 | POST, but read-only in effect | `run_cmpivot` (needs a narrow separate path: the read client is GET-only) |
 

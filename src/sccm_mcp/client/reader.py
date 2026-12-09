@@ -7,16 +7,20 @@ from __future__ import annotations
 
 import contextlib
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
 from sccm_mcp.client import entities as ent
 from sccm_mcp.client.odata import (
+    AnyOf,
     Clause,
     Contains,
     Entity,
     Eq,
+    Gt,
+    Lt,
     StartsWith,
     build_params,
     entity_key_path,
@@ -36,6 +40,7 @@ from sccm_mcp.models import (
     CollectionRelation,
     CollectionRule,
     CollectionRules,
+    ComponentStatus,
     ConfigurationBaseline,
     Deployment,
     DeploymentResult,
@@ -43,13 +48,20 @@ from sccm_mcp.models import (
     Device,
     DeviceHardware,
     Disk,
+    DistributionPoint,
     InstalledSoftware,
     Page,
     PrimaryUser,
     SiteInfo,
+    SitePackage,
+    SiteSystemStatus,
+    SoftwareUpdate,
+    StaleDevice,
     TaskSequence,
     UpdateCompliance,
+    UpdateGroup,
     UpdateStatus,
+    UpdateSyncStatus,
 )
 
 M = TypeVar("M", bound=BaseModel)
@@ -357,6 +369,109 @@ class Reader:
         return await self._query(
             ent.BASELINE_ASSIGNMENT, BaselineAssignment, where=where, limit=limit, offset=offset
         )
+
+    async def list_stale_devices(
+        self,
+        *,
+        days: int = 30,
+        no_client: bool = False,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[StaleDevice]:
+        """Clients not seen for ``days`` days, or (no_client) devices without a client."""
+        if not 1 <= days <= 3650:
+            raise ValidationFailure("days must be between 1 and 3650.")
+        where: list[Clause] = (
+            [Eq("IsClient", False)]
+            if no_client
+            else [
+                Eq("IsClient", True),
+                Lt("LastActiveTime", datetime.now(UTC) - timedelta(days=days)),
+            ]
+        )
+        return await self._query(
+            ent.DEVICE_ACTIVITY, StaleDevice, where=where, limit=limit, offset=offset
+        )
+
+    async def list_software_updates(
+        self,
+        *,
+        name_contains: str | None = None,
+        article_id: str | None = None,
+        missing_only: bool = True,
+        include_superseded: bool = False,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[SoftwareUpdate]:
+        """Updates (not expired; superseded ones only on request); by default only those missing somewhere."""
+        where: list[Clause] = [Eq("IsExpired", False)]
+        if not include_superseded:
+            where.append(Eq("IsSuperseded", False))
+        if missing_only:
+            where.append(Gt("NumMissing", 0))
+        if name_contains:
+            where.append(Contains("LocalizedDisplayName", name_contains))
+        if article_id:
+            if not re.fullmatch(r"\d{1,10}", article_id):
+                raise ValidationFailure("article_id must be digits only, e.g. 5031539.")
+            where.append(Eq("ArticleID", article_id))
+        return await self._query(
+            ent.SOFTWARE_UPDATE, SoftwareUpdate, where=where, limit=limit, offset=offset
+        )
+
+    async def list_update_groups(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[UpdateGroup]:
+        where: list[Clause] = (
+            [Contains("LocalizedDisplayName", name_contains)] if name_contains else []
+        )
+        return await self._query(
+            ent.UPDATE_GROUP, UpdateGroup, where=where, limit=limit, offset=offset
+        )
+
+    async def list_distribution_points(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> Page[DistributionPoint]:
+        return await self._query(
+            ent.SITE_SYSTEM_ROLE,
+            DistributionPoint,
+            where=[Eq("RoleName", "SMS Distribution Point")],
+            limit=limit,
+            offset=offset,
+        )
+
+    async def list_packages(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[SitePackage]:
+        where: list[Clause] = [Contains("Name", name_contains)] if name_contains else []
+        return await self._query(ent.PACKAGE, SitePackage, where=where, limit=limit, offset=offset)
+
+    async def list_site_systems(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> Page[SiteSystemStatus]:
+        page = await self._query(
+            ent.SITE_SYSTEM_STATUS, SiteSystemStatus, limit=limit, offset=offset
+        )
+        for item in page.items:
+            m = re.search(r"Display=\\\\([^\\\"]+)", item.site_system or "")
+            item.server = m.group(1) if m else None
+        return page
+
+    async def list_component_status(
+        self,
+        *,
+        problems_only: bool = True,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[ComponentStatus]:
+        where: list[Clause] = [AnyOf((Gt("Errors", 0), Gt("Warnings", 0)))] if problems_only else []
+        return await self._query(
+            ent.COMPONENT_STATUS, ComponentStatus, where=where, limit=limit, offset=offset
+        )
+
+    async def get_update_sync_status(self) -> list[UpdateSyncStatus]:
+        page = await self._query(ent.SUP_SYNC, UpdateSyncStatus, limit=10)
+        return page.items
 
     async def get_collection(self, collection_id: str) -> Collection:
         page = await self._query(

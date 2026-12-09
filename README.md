@@ -14,7 +14,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 19 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
+| `read` | default | 27 tools - queries, inventory (hardware/software), deployment and update status, collection rules |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
 
@@ -235,6 +235,14 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `list_task_sequences` | `wmi/SMS_TaskSequencePackage` | "Which task sequences exist?" (no rows seen on the test sites yet) |
 | `list_configuration_baselines` | `wmi/SMS_ConfigurationBaselineInfo` | "Which baselines have non-compliant devices?" |
 | `list_baseline_assignments` | `wmi/SMS_BaselineAssignment` | "Which baselines are deployed to collection ABC00012?" |
+| `list_stale_devices` | `wmi/SMS_CombinedDeviceResources` | "Which clients were not seen for 60 days?" |
+| `list_software_updates` | `wmi/SMS_SoftwareUpdate` | "Which updates are missing on the most devices? Is KB5031539 deployed?" |
+| `list_update_groups` | `wmi/SMS_AuthorizationList` | "How compliant are our update groups?" |
+| `get_update_sync_status` | `wmi/SMS_SUPSyncStatus` | "When did the software update point last sync?" |
+| `list_distribution_points` | `wmi/SMS_SystemResourceList` | "Which distribution points exist?" |
+| `list_packages` | `wmi/SMS_Package` | "List packages whose name contains Tool." |
+| `list_site_systems` | `wmi/SMS_SiteSystemSummarizer` | "Which site systems are unhealthy or low on disk?" |
+| `list_component_status` | `wmi/SMS_ComponentSummarizer` | "Which site components report errors or warnings?" |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
 All of these were checked against live sites (`$metadata` and real rows). `get_primary_users`

@@ -33,6 +33,14 @@ READ_TOOLS = {
     "list_task_sequences",
     "list_configuration_baselines",
     "list_baseline_assignments",
+    "list_stale_devices",
+    "list_software_updates",
+    "list_update_groups",
+    "get_update_sync_status",
+    "list_distribution_points",
+    "list_packages",
+    "list_site_systems",
+    "list_component_status",
 }
 
 
