@@ -11,18 +11,22 @@ Microsoft documents it (`ResourceCollectionMembership`, CMPivot). Source: Micros
 | `wmi/SMS_Site`, `wmi/SMS_R_System(<id>)`, `wmi/SMS_Collection?$filter=startswith(...)`, `v1.0/Device(<id>)/ResourceCollectionMembership?$expand=Collection&$select=Collection` | route verified (Learn usage page) |
 | Property names in `client/entities.py` | from SDK class docs; the ones of the promoted entities (below) were corrected against a live `$metadata` |
 | `contains()` filter, `$top`, `$skip`, `@odata.nextLink` | standard OData; **unverified** on AdminService |
-| `SMS_FullCollectionMembership`, `SMS_G_System_CH_ClientSummary` (not `SMS_CH_ClientSummary`), `SMS_ApplicationLatest`, `SMS_DeploymentSummary` | verified on a live site (metadata + real rows); exposed by default |
+| Every class behind the read tools in the README tool reference (e.g. `SMS_FullCollectionMembership`, `SMS_G_System_CH_ClientSummary` (not `SMS_CH_ClientSummary`), `SMS_ApplicationLatest`, `SMS_DeploymentSummary`, `SMS_SoftwareUpdate`, `SMS_CombinedDeviceResources`) | verified on two live sites (metadata + real rows); exposed by default. Exceptions: `SMS_Admin` (`get_my_permissions`, `list_administrators`) returns no rows for the test account and is unverified |
 | `SMS_CombinedDeviceResources.PrimaryUser` | verified on two live sites; it is the console's "Primary User(s)" column (comma-separated). `SMS_UserMachineRelationship` is not used: it returns no rows via AdminService even where the console shows primary users |
-| AddMembershipRule(s), SMS_ClientOperation.InitiateClientOperationEx, RunScript, maintenance mode, deployments, create collection, delete device, primary-user affinity writes | **unverified**, no tool shipped |
+| `AddMembershipRule` / `DeleteMembershipRule` (singular: the plural actions answer HTTP 404), `RequestRefresh`, `DELETE wmi/SMS_R_System(<id>)` | verified live; shipped as `add_collection_members`, `remove_collection_members`, `refresh_collection`, `delete_devices` |
+| `POST wmi/SMS_Collection` (create collection) | the request is accepted but the test account lacks the Create right: **unverified**, shipped hidden behind `SCCM_MCP_ENABLE_UNVERIFIED` |
+| SMS_ClientOperation.InitiateClientOperationEx, RunScript, maintenance mode, deployments, primary-user affinity writes | **unverified**, no tool shipped (see `docs/ROADMAP.md`) |
 | CMPivot `POST .../AdminService.RunCMPivot` + `GET ...CMPivotResult(OperationId=...)` | verified, but POST => not in the read tier (deferred) |
 | Entra bearer-token access via CMG | not documented; not implemented |
 | Permission names/bits (Modify Resource 128, Delete Resource 512, Read Resource 4096; Notify Resource, Run CMPivot) | bits from `SMS_ARoleOperation`; the last two only from a third-party source: **unverified** |
 
 ## D3 - Tier assignment
-Read: GET-only. Write (reversible, scoped): direct membership add/remove, create collection under
-an allow-listed prefix, client actions, description/primary-user updates. Destructive: deletions,
-deployments, pre-approved script invocation by ID, approve/block. "Run arbitrary PowerShell" is
-out of scope. CMPivot executes code on clients via POST => write tier at the earliest.
+Read: GET-only. Write (reversible, scoped): direct membership add/remove, refresh, create collection
+under an allow-listed prefix, and later client actions and description/primary-user updates.
+Destructive: deletions (today `delete_devices`), later deployments, pre-approved script invocation
+by ID, approve/block. `remove_collection_members` sits in the write tier but is annotated
+`destructiveHint=true`. "Run arbitrary PowerShell" is out of scope. CMPivot executes code on
+clients via POST => write tier at the earliest.
 
 ## D4 - Structural enforcement
 `ReadClient` exposes only `get`; its httpx client also rejects non-GET in a request hook.
@@ -63,10 +67,34 @@ tool manager; covered by `test_tool_schemas_are_strict` so an SDK change fails l
 ## D10 - MCP SDK
 Pinned `mcp>=1.2,<2` (uses `mcp.server.fastmcp.FastMCP`; the 2.x docs rename it).
 
-## D12 - Multiple sites
+## D13 - Multiple sites
 Sites are TOML profiles (`SCCM_MCP_CONFIG`); one `AppContext` per site, each with its own clients,
 `PlanService` (so tokens are site-bound by construction), `Policy` and rate limits, sharing one
 audit sink that tags entries with `site` and redacts every site's secrets. Credentials are never
 inherited across sites and never read from the file (`SCCM_MCP_SITE_<NAME>_PASSWORD`). Tiers and
-limits are global; per-site tier overrides are deliberately not offered until the write tier ships.
-Tools take an optional `site`, required when more than one site is configured.
+limits default to the global values and can be overridden per site (`enable_write`,
+`enable_destructive`, `max_targets`, `allowed_collection_*`); a tier's tools are registered if any
+site enables it and every site enforces its own tier at call time. Tools take an optional `site`,
+required when more than one site is configured.
+
+## D14 - One two-step tool per action
+Write and destructive actions are single tools (`add_collection_members`, `refresh_collection`,
+`delete_devices`, ...). Without `confirmation_token` the tool plans and changes nothing; with the
+token and the same parameters it applies (`server`-side `two_step`). The earlier `plan_*` / `apply_*`
+pairs (0.3-0.11) were merged in 0.12.0: half the tools, same token binding. Cost: the plan call is
+no longer `readOnlyHint=true`, so clients ask for approval on it too.
+
+## D15 - Literal tool declarations
+Every tool is declared with a literal name, title, annotations and docstring (no names built in
+loops, no docstrings assigned at runtime) so static analysers can read the tool list.
+
+## D16 - Device names in write tools
+Membership and delete tools accept `device_names` (exact, unambiguous) as an alternative to
+`resource_ids`, because the tool arguments are what the client shows in its approval dialog. Names
+are counted against `SCCM_MCP_MAX_TARGETS` before any lookup.
+
+## D17 - Empty results can mean "not visible"
+ConfigMgr filters objects by security scope and answers with an empty list, not an error. Tools
+return empty lists as they are; `get_my_permissions` (unverified here) and `docs/ROADMAP.md`
+document how to tell "none" from "hidden". Classes that stay empty for the maintainer's account are
+listed in the roadmap as open for contributions.

@@ -11,10 +11,8 @@ within 5 working days.
 | Tier | Can | Cannot |
 |---|---|---|
 | `read` (default) | Issue GET requests to the AdminService and return bounded, shaped results. | Send any non-GET request: the `ReadClient` has no write methods and its httpx client rejects non-GET requests; no write client object exists unless the write tier is enabled. |
-| `write` (`SCCM_MCP_ENABLE_WRITE`) | Reversible, low-blast-radius changes, only in two steps (plan, then the same call with a single-use token), within allow-lists and limits. | Delete objects, create/modify deployments, run scripts, touch built-in collections (unless explicitly allow-listed by ID). |
-| `destructive` (`..._DESTRUCTIVE`, needs write) | Deletions/deployments/approved scripts, same plan/confirm gate. | Run arbitrary PowerShell (out of scope), change site configuration. |
-
-*v0.1 ships the full framework but registers no write/destructive tools yet.*
+| `write` (`SCCM_MCP_ENABLE_WRITE`) | Reversible, low-blast-radius changes, only in two steps (plan, then the same call with a single-use token), within allow-lists and limits. | Delete objects, create/modify deployments, run scripts, touch built-in collections (unless explicitly allow-listed by ID). Removing devices from a collection is write-tier but annotated as destructive. |
+| `destructive` (`..._DESTRUCTIVE`, needs write) | Irreversible deletions. Today: `delete_devices` (device records), same two-step gate, refuses active clients unless asked. Planned: collections, rules, deployments. | Run arbitrary PowerShell (out of scope), change site configuration. |
 
 ## Trust assumptions
 - The operating system account / Kerberos identity running the server is trusted; the server can do
@@ -34,6 +32,8 @@ Everything returned by ConfigMgr (device/collection names, comments, description
 - Write targets are never taken from free text: they come only from IDs/names that the server
   resolves and shows in the plan, and a confirmation token binds the exact plan (hash of tool,
   parameters and resolved targets). If anything differs at apply time the call is refused.
+- Write and destructive tools take device **names or IDs** that the server resolves and shows in the
+  plan; the arguments are what the client shows in its approval dialog.
 - Server instructions tell the model to treat tool output as data. This reduces but cannot
   eliminate risk; keep a human in the loop for write/destructive calls.
 
