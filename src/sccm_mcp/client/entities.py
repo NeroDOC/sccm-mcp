@@ -371,3 +371,199 @@ SUP_SYNC = Entity(
         }
     ),
 )
+
+# Administrative users. The account must hold Read on Administrative Users: otherwise the class
+# answers with no rows (observed on both test sites), so this entity is unverified.
+ADMIN = Entity(
+    "wmi/SMS_Admin",
+    frozenset(
+        {
+            "AdminID",
+            "LogonName",
+            "DisplayName",
+            "IsGroup",
+            "AccountType",
+            "CreatedDate",
+            "LastModifiedDate",
+        }
+    ),
+    verified=False,
+)
+
+# Batch 3, verified live on the test sites (see docs/ROADMAP.md).
+USER = Entity(
+    "wmi/SMS_R_User",
+    frozenset(
+        {
+            "Name",
+            "FullUserName",
+            "UserName",
+            "UniqueUserName",
+            "Mail",
+            "UserPrincipalName",
+            "FullDomainName",
+            "CreationDate",
+        }
+    ),
+)
+AUTO_DEPLOYMENT = Entity(
+    "wmi/SMS_AutoDeployment",
+    frozenset(
+        {
+            "AutoDeploymentID",
+            "Name",
+            "Description",
+            "CollectionID",
+            "AutoDeploymentEnabled",
+            "LastRunTime",
+            "LastErrorCode",
+            "LastErrorTime",
+        }
+    ),
+)
+UPDATE_DEPLOYMENT = Entity(
+    "wmi/SMS_UpdatesAssignment",
+    frozenset(
+        {
+            "AssignmentID",
+            "AssignmentName",
+            "AssignmentUniqueID",
+            "TargetCollectionID",
+            "CreationTime",
+            "StartTime",
+            "EnforcementDeadline",
+            "Enabled",
+            "LastModificationTime",
+            "LastModifiedBy",
+        }
+    ),
+)
+APP_DEPLOYMENT = Entity(
+    "wmi/SMS_ApplicationAssignment",
+    frozenset(
+        {
+            "AssignmentID",
+            "AssignmentName",
+            "ApplicationName",
+            "AssignmentUniqueID",
+            "TargetCollectionID",
+            "CollectionName",
+            "CreationTime",
+            "StartTime",
+            "EnforcementDeadline",
+            "OfferTypeID",
+            "Enabled",
+        }
+    ),
+)
+SECURITY_SCOPE = Entity(
+    "wmi/SMS_SecuredCategory",
+    frozenset(
+        {
+            "CategoryID",
+            "CategoryName",
+            "CategoryDescription",
+            "NumberOfObjects",
+            "NumberOfAdmins",
+        }
+    ),
+)
+ALERT = Entity(
+    "wmi/SMS_Alert",
+    frozenset(
+        {
+            "ID",
+            "Name",
+            "AlertState",
+            "Severity",
+            "DateCreated",
+            "DateLastModified",
+            "Enabled",
+            "FeatureArea",
+            "LastModifiedBy",
+        }
+    ),
+)
+FOLDER = Entity(
+    "wmi/SMS_ObjectContainerNode",
+    frozenset(
+        {
+            "ContainerNodeID",
+            "Name",
+            "ObjectType",
+            "ObjectTypeName",
+            "ParentContainerNodeID",
+        }
+    ),
+)
+CLIENT_OPERATION = Entity(
+    "wmi/SMS_ClientOperationStatus",
+    frozenset(
+        {
+            "ID",
+            "CollectionID",
+            "CreatedBy",
+            "PrimaryActionType",
+            "RequestedTime",
+            "State",
+            "TotalClients",
+            "CompletedClients",
+            "IsExpired",
+            "TimeLastUpdated",
+        }
+    ),
+)
+INV_NETWORK = Entity(
+    "wmi/SMS_G_System_NETWORK_ADAPTER_CONFIGURATION",
+    frozenset(
+        {
+            "ResourceID",
+            "DNSHostName",
+            "IPAddress",
+            "IPSubnet",
+            "DefaultIPGateway",
+            "MACAddress",
+            "DHCPEnabled",
+            "DNSDomain",
+            "IPEnabled",
+            "ServiceName",
+        }
+    ),
+)
+INV_CONSOLE_USAGE = Entity(
+    "wmi/SMS_G_System_SYSTEM_CONSOLE_USAGE",
+    frozenset(
+        {
+            "ResourceID",
+            "TopConsoleUser",
+            "TotalConsoleTime",
+            "TotalConsoleUsers",
+            "TimeStamp",
+        }
+    ),
+)
+INV_TPM = Entity(
+    "wmi/SMS_G_System_TPM",
+    frozenset(
+        {
+            "ResourceID",
+            "IsActivated_InitialValue",
+            "IsEnabled_InitialValue",
+            "IsOwned_InitialValue",
+            "ManufacturerVersion",
+            "ManufacturerVersionInfo",
+            "SpecVersion",
+            "TimeStamp",
+        }
+    ),
+)
+INV_VOLUME = Entity(
+    "wmi/SMS_G_System_ENCRYPTABLE_VOLUME",
+    frozenset(
+        {
+            "ResourceID",
+            "DeviceID",
+            "TimeStamp",
+        }
+    ),
+)
