@@ -41,6 +41,21 @@ READ_TOOLS = {
     "list_packages",
     "list_site_systems",
     "list_component_status",
+    "list_users",
+    "list_auto_deployment_rules",
+    "list_update_deployments",
+    "list_application_deployments",
+    "list_security_scopes",
+    "list_alerts",
+    "list_folders",
+    "list_client_operations",
+    "get_device_network",
+    "get_device_console_usage",
+    "get_device_security",
+    "find_devices_by_mac",
+    "find_devices_with_software",
+    "list_devices_low_disk",
+    "get_fleet_summary",
 }
 
 
