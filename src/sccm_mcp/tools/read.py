@@ -9,6 +9,7 @@ from pydantic import Field
 
 from sccm_mcp.context import AppContext
 from sccm_mcp.models import (
+    Administrator,
     Application,
     BaselineAssignment,
     ClientStatus,
@@ -23,6 +24,7 @@ from sccm_mcp.models import (
     DeviceHardware,
     DistributionPoint,
     InstalledSoftware,
+    MyPermissions,
     Page,
     PrimaryUser,
     SiteInfo,
@@ -52,6 +54,10 @@ DeploymentId = Annotated[
 ]
 StatusCode = Annotated[
     int | None, Field(ge=0, le=100, description="Only devices with this raw status code.")
+]
+LogonName = Annotated[
+    str | None,
+    Field(max_length=128, description="Account as DOMAIN\\user; default: the account in use."),
 ]
 StaleDays = Annotated[
     int, Field(ge=1, le=3650, description="Not seen for at least this many days.")
@@ -275,6 +281,37 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     ) -> Page[TaskSequence]:
         """List task sequences (PackageID, name, version, last refresh, references), optionally filtered by name. Paginated. Deployments of a task sequence show up in list_deployments."""
         return await ctx.site(site).reader.list_task_sequences(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_my_permissions",
+        title="Get my ConfigMgr permissions",
+        annotations=READ_ONLY,
+        verified=False,  # needs Read on Administrative Users, which the test account lacks
+    )
+    async def get_my_permissions(logon_name: LogonName = None, site: Site = None) -> MyPermissions:
+        """Roles, security scopes and collections of the account this server uses (or of logon_name, as DOMAIN\\user). Explains empty results elsewhere: objects outside your scope are hidden, not refused."""
+        return await ctx.site(site).reader.get_my_permissions(logon_name)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_administrators",
+        title="List administrative users",
+        annotations=READ_ONLY,
+        verified=False,  # needs Read on Administrative Users, which the test account lacks
+    )
+    async def list_administrators(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[Administrator]:
+        """List ConfigMgr administrative users and groups (logon name, display name), optionally filtered. Paginated."""
+        return await ctx.site(site).reader.list_administrators(
             name_contains=name_contains, limit=limit, offset=offset
         )
 

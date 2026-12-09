@@ -371,3 +371,21 @@ SUP_SYNC = Entity(
         }
     ),
 )
+
+# Administrative users. The account must hold Read on Administrative Users: otherwise the class
+# answers with no rows (observed on both test sites), so this entity is unverified.
+ADMIN = Entity(
+    "wmi/SMS_Admin",
+    frozenset(
+        {
+            "AdminID",
+            "LogonName",
+            "DisplayName",
+            "IsGroup",
+            "AccountType",
+            "CreatedDate",
+            "LastModifiedDate",
+        }
+    ),
+    verified=False,
+)

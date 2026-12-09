@@ -563,3 +563,32 @@ async def test_update_groups_sync_dps_packages(server: Any, api: respx.MockRoute
     assert (await call(server, "list_packages", {"name_contains": "Too"}))["items"][0][
         "size_kb"
     ] == 100
+
+
+def unverified_server(**kw: Any) -> Any:
+    s = make_settings(enable_unverified=True, **kw)
+    return build_server(s, ctx=build_context(s))
+
+
+async def test_my_permissions_explains_hidden_objects(api: respx.MockRouter) -> None:
+    route = api.get("/wmi/SMS_Admin").respond(json={"value": []})
+    mcp = unverified_server(username="alice@CORP.EXAMPLE.COM", password="x")
+    out = await call(mcp, "get_my_permissions")
+    assert out["found"] is False and "Administrative Users" in out["notice"]
+    assert "CORP\\alice" in route.calls.last.request.url.params["$filter"]
+
+
+async def test_my_permissions_with_rows_and_without_name(api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_Admin").respond(
+        json={"value": [{"AdminID": 5, "LogonName": "CORP\\alice", "DisplayName": "Alice"}]}
+    )
+    api.get("/wmi/SMS_Admin(5)/RoleNames").respond(json={"value": ["Read-only Analyst"]})
+    api.get("/wmi/SMS_Admin(5)/CategoryNames").respond(json={"value": ["Default"]})
+    api.get("/wmi/SMS_Admin(5)/CollectionNames").respond(status_code=404, json={})
+    out = await call(unverified_server(), "get_my_permissions", {"logon_name": "CORP\\alice"})
+    assert out["found"] and out["roles"] == ["Read-only Analyst"]
+    assert out["security_scopes"] == ["Default"] and out["collections"] is None
+    with pytest.raises(ToolError, match="ambient Kerberos"):
+        await call(unverified_server(), "get_my_permissions")
+    listing = await call(unverified_server(), "list_administrators", {"name_contains": "ali"})
+    assert listing["items"][0]["logon_name"] == "CORP\\alice"

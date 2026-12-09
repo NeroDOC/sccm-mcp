@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from sccm_mcp.errors import ValidationFailure
 
 # Letters, digits, underscore, space, dot, dash, @. No quotes, parentheses, slashes, wildcards.
-_SAFE_VALUE = re.compile(r"[\w .\-@{}]{1,128}")
+_SAFE_VALUE = re.compile(r"[\w .\-@{}\\]{1,128}")
 _FIELD = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 COLLECTION_ID = re.compile(r"[A-Za-z0-9]{8}")
 MAX_INT = 2**31 - 1
@@ -38,7 +38,7 @@ def quote_string(value: str) -> str:
     if not _SAFE_VALUE.fullmatch(value):
         raise ValidationFailure(
             "Value contains unsupported characters; allowed: letters, digits, space, '_', '.', "
-            "'-', '@', '{', '}' (max 128 characters)."
+            "'-', '@', '{', '}', '\\' (max 128 characters)."
         )
     return "'" + value.replace("'", "''") + "'"
 

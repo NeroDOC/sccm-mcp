@@ -31,6 +31,7 @@ from sccm_mcp.client.read import ReadClient
 from sccm_mcp.config import Settings
 from sccm_mcp.errors import AdminServiceError, NotFoundError, ValidationFailure
 from sccm_mcp.models import (
+    Administrator,
     AppDeploymentResult,
     Application,
     BaselineAssignment,
@@ -50,6 +51,7 @@ from sccm_mcp.models import (
     Disk,
     DistributionPoint,
     InstalledSoftware,
+    MyPermissions,
     Page,
     PrimaryUser,
     SiteInfo,
@@ -473,6 +475,48 @@ class Reader:
         page = await self._query(ent.SUP_SYNC, UpdateSyncStatus, limit=10)
         return page.items
 
+    async def list_administrators(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[Administrator]:
+        where: list[Clause] = [Contains("LogonName", name_contains)] if name_contains else []
+        return await self._query(ent.ADMIN, Administrator, where=where, limit=limit, offset=offset)
+
+    async def get_my_permissions(self, logon_name: str | None = None) -> MyPermissions:
+        """Roles, security scopes and collections of an administrative user (default: this account)."""
+        name = logon_name or _logon_name(self._s.username)
+        if not name:
+            raise ValidationFailure(
+                "This site uses the ambient Kerberos ticket, so the account name is unknown; "
+                "pass logon_name as DOMAIN\\user."
+            )
+        page = await self._query(ent.ADMIN, Administrator, where=[Eq("LogonName", name)], limit=1)
+        if not page.items:
+            return MyPermissions(
+                logon_name=name,
+                found=False,
+                notice=(
+                    "No administrative user with this name is visible. Either the name is wrong "
+                    "or the account lacks the Read right on Administrative Users (ConfigMgr then "
+                    "answers with no rows instead of an error), in which case objects outside "
+                    "your scope are hidden the same way: empty lists elsewhere may not be empty."
+                ),
+            )
+        admin = page.items[0]
+        out = MyPermissions(logon_name=name, found=True, administrator=admin)
+        for attr, prop in (
+            ("roles", "RoleNames"),
+            ("security_scopes", "CategoryNames"),
+            ("collections", "CollectionNames"),
+        ):
+            with contextlib.suppress(AdminServiceError):
+                data = await self._c.get(f"wmi/SMS_Admin({admin.admin_id})/{prop}", {})
+                vals = data.get("value") if isinstance(data, dict) else None
+                if isinstance(vals, list):
+                    setattr(out, attr, [str(v) for v in vals])
+        if out.roles is None:
+            out.notice = "Roles, scopes and collections could not be read (lazy properties)."
+        return out
+
     async def get_collection(self, collection_id: str) -> Collection:
         page = await self._query(
             ent.COLLECTION,
@@ -637,6 +681,16 @@ class Reader:
             raise NotFoundError(f"No device with ID {rid}.")
         raw = rows[0].get("PrimaryUser") or ""
         return [PrimaryUser(user_name=u.strip()) for u in str(raw).split(",") if u.strip()]
+
+
+def _logon_name(username: str | None) -> str | None:
+    """user@REALM.EXAMPLE -> REALM\\user (the form ConfigMgr stores); DOMAIN\\user is kept."""
+    if not username:
+        return None
+    if "\\" in username:
+        return username
+    user, _, realm = username.partition("@")
+    return f"{realm.split('.')[0].upper()}\\{user}" if realm else None
 
 
 _GUID = re.compile(r"\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?")

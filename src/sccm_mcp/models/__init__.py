@@ -392,3 +392,22 @@ class UpdateSyncStatus(_Model):
     last_sync_state_time: Str = Field(None, validation_alias="LastSyncStateTime")
     last_error_code: int | None = Field(None, validation_alias="LastSyncErrorCode")
     catalog_version: int | None = Field(None, validation_alias="SyncCatalogVersion")
+
+
+class Administrator(_Model):
+    admin_id: int | None = Field(None, validation_alias="AdminID")
+    logon_name: Str = Field(None, validation_alias="LogonName")
+    display_name: Str = Field(None, validation_alias="DisplayName")
+    is_group: bool | None = Field(None, validation_alias="IsGroup")
+    created: Str = Field(None, validation_alias="CreatedDate")
+    modified: Str = Field(None, validation_alias="LastModifiedDate")
+
+
+class MyPermissions(BaseModel):
+    logon_name: str = Field(description="The account that was looked up")
+    found: bool
+    administrator: Administrator | None = None
+    roles: list[str] | None = None
+    security_scopes: list[str] | None = None
+    collections: list[str] | None = None
+    notice: str | None = None
