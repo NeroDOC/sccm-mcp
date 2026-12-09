@@ -15,18 +15,26 @@ from sccm_mcp.models import (
     Collection,
     CollectionMember,
     CollectionRules,
+    ComponentStatus,
     ConfigurationBaseline,
     Deployment,
     DeploymentResults,
     Device,
     DeviceHardware,
+    DistributionPoint,
     InstalledSoftware,
     Page,
     PrimaryUser,
     SiteInfo,
+    SitePackage,
     SiteRef,
+    SiteSystemStatus,
+    SoftwareUpdate,
+    StaleDevice,
     TaskSequence,
     UpdateCompliance,
+    UpdateGroup,
+    UpdateSyncStatus,
 )
 from sccm_mcp.tools.common import (
     READ_ONLY,
@@ -44,6 +52,12 @@ DeploymentId = Annotated[
 ]
 StatusCode = Annotated[
     int | None, Field(ge=0, le=100, description="Only devices with this raw status code.")
+]
+StaleDays = Annotated[
+    int, Field(ge=1, le=3650, description="Not seen for at least this many days.")
+]
+ArticleId = Annotated[
+    str | None, Field(pattern=r"^\d{1,10}$", description="KB number, digits only (e.g. 5031539).")
 ]
 UpdateFilter = Literal["required", "installed", "not_required", "unknown", "all"]
 
@@ -262,6 +276,142 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         """List task sequences (PackageID, name, version, last refresh, references), optionally filtered by name. Paginated. Deployments of a task sequence show up in list_deployments."""
         return await ctx.site(site).reader.list_task_sequences(
             name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_stale_devices",
+        title="List stale devices",
+        annotations=READ_ONLY,
+    )
+    async def list_stale_devices(
+        days: StaleDays = 30,
+        no_client: bool = False,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[StaleDevice]:
+        """List clients not seen for N days (default 30), or with no_client=true the devices that have no ConfigMgr client at all. Candidates for cleanup; nothing is changed. Paginated."""
+        return await ctx.site(site).reader.list_stale_devices(
+            days=days, no_client=no_client, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_software_updates",
+        title="List software updates",
+        annotations=READ_ONLY,
+    )
+    async def list_software_updates(
+        name_contains: NameFragment | None = None,
+        article_id: ArticleId = None,
+        missing_only: bool = True,
+        include_superseded: bool = False,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[SoftwareUpdate]:
+        """List software updates with fleet-wide counts (missing / installed / unknown / total devices). By default only non-expired, non-superseded updates that are missing on at least one device. Filter by title fragment or KB number. Paginated."""
+        return await ctx.site(site).reader.list_software_updates(
+            name_contains=name_contains,
+            article_id=article_id,
+            missing_only=missing_only,
+            include_superseded=include_superseded,
+            limit=limit,
+            offset=offset,
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_update_groups",
+        title="List software update groups",
+        annotations=READ_ONLY,
+    )
+    async def list_update_groups(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[UpdateGroup]:
+        """List software update groups with update counts and compliance, optionally filtered by name. Paginated."""
+        return await ctx.site(site).reader.list_update_groups(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_update_sync_status",
+        title="Get software update sync status",
+        annotations=READ_ONLY,
+    )
+    async def get_update_sync_status(site: Site = None) -> list[UpdateSyncStatus]:
+        """Software update point synchronisation: WSUS server, last successful sync, last state and error code."""
+        return await ctx.site(site).reader.get_update_sync_status()
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_distribution_points",
+        title="List distribution points",
+        annotations=READ_ONLY,
+    )
+    async def list_distribution_points(
+        limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[DistributionPoint]:
+        """List distribution points (server, site code, SSL state). Paginated."""
+        return await ctx.site(site).reader.list_distribution_points(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_packages",
+        title="List packages",
+        annotations=READ_ONLY,
+    )
+    async def list_packages(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[SitePackage]:
+        """List legacy packages (PackageID, name, version, size in KB, programs), optionally filtered by name. Paginated."""
+        return await ctx.site(site).reader.list_packages(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_site_systems",
+        title="List site system status",
+        annotations=READ_ONLY,
+    )
+    async def list_site_systems(
+        limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[SiteSystemStatus]:
+        """Status of site systems by role: server, status (0 OK, 1 warning, 2 critical), availability, free and total disk space in KB. Paginated."""
+        return await ctx.site(site).reader.list_site_systems(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_component_status",
+        title="List component status",
+        annotations=READ_ONLY,
+    )
+    async def list_component_status(
+        problems_only: bool = True,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[ComponentStatus]:
+        """Site component status with error, warning and info counts. By default only components with errors or warnings. Paginated."""
+        return await ctx.site(site).reader.list_component_status(
+            problems_only=problems_only, limit=limit, offset=offset
         )
 
     @register_tool(

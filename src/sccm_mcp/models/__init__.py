@@ -294,3 +294,101 @@ class BaselineAssignment(_Model):
     baseline_unique_id: Str = Field(None, validation_alias="AssignedCI_UniqueID")
     enabled: bool | None = Field(None, validation_alias="Enabled")
     remediation: bool | None = Field(None, validation_alias="EnforcementEnabled")
+
+
+class StaleDevice(_Model):
+    resource_id: int | None = Field(None, validation_alias="ResourceID")
+    name: Str = Field(None, validation_alias="Name")
+    has_client: bool | None = Field(None, validation_alias="IsClient")
+    last_active: Str = Field(None, validation_alias="LastActiveTime")
+    last_ad_logon: Str = Field(None, validation_alias="ADLastLogonTime")
+    last_logon_user: Str = Field(None, validation_alias="LastLogonUser")
+    operating_system: Str = Field(None, validation_alias="DeviceOS")
+    os_build: Str = Field(None, validation_alias="DeviceOSBuild")
+    client_version: Str = Field(None, validation_alias="ClientVersion")
+
+
+class SoftwareUpdate(_Model):
+    ci_id: int | None = Field(None, validation_alias="CI_ID")
+    title: Str = Field(None, validation_alias="LocalizedDisplayName")
+    article_id: Str = Field(None, validation_alias="ArticleID")
+    bulletin_id: Str = Field(None, validation_alias="BulletinID")
+    severity: int | None = Field(None, validation_alias="Severity")
+    date_posted: Str = Field(None, validation_alias="DatePosted")
+    is_deployed: bool | None = Field(None, validation_alias="IsDeployed")
+    missing: int | None = Field(None, validation_alias="NumMissing")
+    installed: int | None = Field(None, validation_alias="NumPresent")
+    unknown: int | None = Field(None, validation_alias="NumUnknown")
+    total: int | None = Field(None, validation_alias="NumTotal")
+
+
+class UpdateGroup(_Model):
+    ci_id: int | None = Field(None, validation_alias="CI_ID")
+    name: Str = Field(None, validation_alias="LocalizedDisplayName")
+    updates: int | None = Field(None, validation_alias="NumberOfUpdates")
+    is_deployed: bool | None = Field(None, validation_alias="IsDeployed")
+    compliant: int | None = Field(None, validation_alias="NumCompliant")
+    non_compliant: int | None = Field(None, validation_alias="NumNonCompliant")
+    unknown: int | None = Field(None, validation_alias="NumUnknown")
+    percent_compliant: float | None = Field(None, validation_alias="PercentCompliant")
+    last_status: Str = Field(None, validation_alias="LastStatusTime")
+    created: Str = Field(None, validation_alias="DateCreated")
+    modified: Str = Field(None, validation_alias="DateLastModified")
+
+
+class DistributionPoint(_Model):
+    server: Str = Field(None, validation_alias="ServerName")
+    site_code: Str = Field(None, validation_alias="SiteCode")
+    ssl_state: int | None = Field(None, validation_alias="SslState")
+
+
+class SitePackage(_Model):
+    package_id: Str = Field(None, validation_alias="PackageID")
+    name: Str = Field(None, validation_alias="Name")
+    version: Str = Field(None, validation_alias="Version")
+    manufacturer: Str = Field(None, validation_alias="Manufacturer")
+    description: Str = Field(None, validation_alias="Description")
+    size_kb: int | None = Field(None, validation_alias="PackageSize")
+    last_refresh: Str = Field(None, validation_alias="LastRefreshTime")
+    programs: int | None = Field(None, validation_alias="NumOfPrograms")
+
+
+class SiteSystemStatus(_Model):
+    site_system: Str = Field(None, validation_alias="SiteSystem", exclude=True)
+    server: Str = Field(None, description="Server name, taken from the site system path")
+    role: Str = Field(None, validation_alias="Role")
+    site_code: Str = Field(None, validation_alias="SiteCode")
+    status: int | None = Field(
+        None, validation_alias="Status", description="0 OK, 1 warning, 2 critical"
+    )
+    availability_state: int | None = Field(None, validation_alias="AvailabilityState")
+    percent_free: int | None = Field(None, validation_alias="PercentFree")
+    free_kb: int | None = Field(None, validation_alias="BytesFree")
+    total_kb: int | None = Field(None, validation_alias="BytesTotal")
+    down_since: Str = Field(None, validation_alias="DownSince")
+
+
+class ComponentStatus(_Model):
+    component: Str = Field(None, validation_alias="ComponentName")
+    server: Str = Field(None, validation_alias="MachineName")
+    site_code: Str = Field(None, validation_alias="SiteCode")
+    status: int | None = Field(
+        None, validation_alias="Status", description="0 OK, 1 warning, 2 critical"
+    )
+    state: int | None = Field(None, validation_alias="State")
+    availability_state: int | None = Field(None, validation_alias="AvailabilityState")
+    errors: int | None = Field(None, validation_alias="Errors")
+    warnings: int | None = Field(None, validation_alias="Warnings")
+    infos: int | None = Field(None, validation_alias="Infos")
+    last_contacted: Str = Field(None, validation_alias="LastContacted")
+
+
+class UpdateSyncStatus(_Model):
+    site_code: Str = Field(None, validation_alias="SiteCode")
+    wsus_server: Str = Field(None, validation_alias="WSUSServerName")
+    source: Str = Field(None, validation_alias="WSUSSourceServer")
+    last_successful_sync: Str = Field(None, validation_alias="LastSuccessfulSyncTime")
+    last_sync_state: int | None = Field(None, validation_alias="LastSyncState")
+    last_sync_state_time: Str = Field(None, validation_alias="LastSyncStateTime")
+    last_error_code: int | None = Field(None, validation_alias="LastSyncErrorCode")
+    catalog_version: int | None = Field(None, validation_alias="SyncCatalogVersion")

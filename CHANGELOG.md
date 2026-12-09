@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-09
+
+### Added
+Eight read tools, all verified on two live sites:
+- `list_stale_devices`: clients not seen for N days, or devices without a client (`no_client`).
+- `list_software_updates`: fleet-wide missing / installed / unknown counts per update; by default
+  only non-expired, non-superseded updates missing somewhere; filter by title or KB number.
+- `list_update_groups`, `get_update_sync_status` (SUP/WSUS synchronisation).
+- `list_distribution_points`, `list_packages` (no packages on the test sites, route and fields
+  verified).
+- `list_site_systems` (status and free disk per site system) and `list_component_status`
+  (components with errors or warnings by default).
+- The OData builder gained `gt`, `lt` (timestamps) and `or` clauses; values are still validated.
+
 ## [0.13.1] - 2026-12-09
 
 ### Changed
