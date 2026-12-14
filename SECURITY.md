@@ -37,6 +37,10 @@ Everything returned by ConfigMgr (device/collection names, comments, description
 - Server instructions tell the model to treat tool output as data. This reduces but cannot
   eliminate risk; keep a human in the loop for write/destructive calls.
 
+## Demo mode
+`SCCM_MCP_DEMO=true` / `--demo` replaces the HTTP transport with an in-memory fake: no network
+connection is opened and no credentials are used. Tiers, limits, tokens and audit behave as usual.
+
 ## Other controls
 OData injection prevention (typed clauses, allow-listed fields, strict value charset, capped `$top`),
 secrets never logged or returned (`SecretStr`, audit redaction), logs on stderr only (stdout is the

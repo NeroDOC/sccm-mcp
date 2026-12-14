@@ -30,6 +30,19 @@ allow-lists, rate limits, read-back verification and an append-only audit log ap
 - GET-only read client (structurally; proven by tests). TLS verification on, custom CA supported.
 - Strict OData builder (no injection), Kerberos/NTLM (Negotiate) auth, typed errors with actionable messages.
 
+## Try it without ConfigMgr (demo mode)
+`sccm-mcp --demo` (or `SCCM_MCP_DEMO=true`) serves a **fictional site in memory**: no ConfigMgr, no
+credentials, no network. Every tool answers from invented data (devices `DEMO-PC-001`..., collections
+`DEM00010`...), and the two-step write and delete flows change only that in-memory data. Use it to
+look at the tools, in a sandbox, or to see what the model gets back.
+
+```bash
+uvx sccm-mcp --demo
+```
+Add `SCCM_MCP_ENABLE_WRITE=true` / `SCCM_MCP_ENABLE_DESTRUCTIVE=true` /
+`SCCM_MCP_ENABLE_UNVERIFIED=true` to try those tools too. Demo data is not realistic ConfigMgr
+output and nothing proves a tool works on a real site; see the tool reference for what was verified.
+
 ## Prerequisites
 - ConfigMgr site with the AdminService reachable over HTTPS (port 443) on the SMS Provider. Since
   version 2010 IIS is not required. See Microsoft Learn: *How to set up the administration service*.
@@ -86,6 +99,7 @@ All via environment variables (`.env` is for local development only; see `.env.e
 | Variable | Default | Description |
 |---|---|---|
 | `SCCM_MCP_SERVER` | *(one of server/config)* | SMS Provider FQDN (optionally `:port`), no scheme |
+| `SCCM_MCP_DEMO` / `--demo` | `false` | Fictional in-memory site, no server needed (see [demo mode](#try-it-without-configmgr-demo-mode)) |
 | `SCCM_MCP_CONFIG` | - | TOML file with several site profiles ([multi-site](#multiple-sites-domains)); exclusive with `SCCM_MCP_SERVER` |
 | `SCCM_MCP_BASE_PATH` | `/AdminService` | Override for CMG-style paths |
 | `SCCM_MCP_AUTH` | `negotiate` | `negotiate` (Kerberos/NTLM) or `none` (tests) |

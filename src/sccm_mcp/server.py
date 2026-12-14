@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import logging
+import os
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -186,7 +187,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--version", action="version", version=f"sccm-mcp {__version__}")
     parser.add_argument("--env-file", help="Load settings from a .env file (local dev only).")
     parser.add_argument("--transport", choices=["stdio", "streamable-http"])
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Serve a fictional in-memory site (no ConfigMgr, no network).",
+    )
     args = parser.parse_args(argv)
+    if args.demo:
+        os.environ["SCCM_MCP_DEMO"] = "true"
     try:
         settings = load_settings(args.env_file)
         if args.transport:
@@ -199,6 +207,8 @@ def main(argv: list[str] | None = None) -> None:
     log.info("sccm-mcp %s starting", __version__)
     if settings.config is not None:
         log.info("multi-site configuration: %s", settings.config)
+    if settings.demo:
+        log.warning("DEMO MODE: a fictional in-memory site is served; no ConfigMgr is contacted.")
     if settings.enable_unverified:
         log.warning("UNVERIFIED tools are enabled (SCCM_MCP_ENABLE_UNVERIFIED=true).")
     build_server(settings).run(transport=settings.transport)

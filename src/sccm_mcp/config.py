@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sccm_mcp.errors import ConfigError
 
 _SERVER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,252}(:\d{1,5})?")
+_TRUE = {"1", "true", "yes", "on"}
 _BASE_PATH_RE = re.compile(r"/[A-Za-z0-9_./\-]{0,200}")
 
 
@@ -30,6 +31,9 @@ class Settings(BaseSettings):
     )
     config: Path | None = Field(
         None, description="TOML file with several site profiles (multi-site); see README."
+    )
+    demo: bool = Field(
+        False, description="Serve a fictional in-memory site: no ConfigMgr and no network needed."
     )
     base_path: str = "/AdminService"
     auth: Literal["negotiate", "none"] = "negotiate"
@@ -95,6 +99,20 @@ class Settings(BaseSettings):
         if not _BASE_PATH_RE.fullmatch(v) or ".." in v:
             raise ValueError("must be an absolute URL path such as /AdminService")
         return v
+
+    @model_validator(mode="before")
+    @classmethod
+    def _demo_defaults(cls, data: object) -> object:
+        """Demo mode needs no server: fill in an invented one and switch authentication off."""
+        if not isinstance(data, dict):
+            return data
+        if (
+            str(data.get("demo", "")).lower() in _TRUE
+            and not data.get("server")
+            and not data.get("config")
+        ):
+            return {**data, "server": "demo.example.com", "auth": "none"}
+        return data
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Settings:

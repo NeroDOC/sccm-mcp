@@ -77,6 +77,12 @@ limits default to the global values and can be overridden per site (`enable_writ
 site enables it and every site enforces its own tier at call time. Tools take an optional `site`,
 required when more than one site is configured.
 
+## D18 - Demo mode
+`SCCM_MCP_DEMO` / `--demo` gives `httpx` a `MockTransport` backed by invented fixtures (`demo.py`),
+so the server starts without a site and every tool can be run, for sandboxes and trials. It is a
+transport swap: readers, tools, tiers and safety code are the ones used in production. The fixtures
+are not evidence that a route works on a real site.
+
 ## D14 - One two-step tool per action
 Write and destructive actions are single tools (`add_collection_members`, `refresh_collection`,
 `delete_devices`, ...). Without `confirmation_token` the tool plans and changes nothing; with the

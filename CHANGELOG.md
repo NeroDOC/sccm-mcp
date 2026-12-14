@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-14
+
+### Added
+- Demo mode: `sccm-mcp --demo` or `SCCM_MCP_DEMO=true` serves a fictional in-memory site, so the
+  server starts without ConfigMgr, credentials or network and every tool can be tried (the write
+  and delete flows change only the in-memory data). Useful for sandboxes and trials.
+
 ## [0.15.1] - 2026-12-09
 
 ### Changed
