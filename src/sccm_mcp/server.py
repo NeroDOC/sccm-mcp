@@ -36,6 +36,10 @@ DEFAULT_REGISTRARS: Mapping[Tier, Registrar] = {
     Tier.DESTRUCTIVE: destructive.register,
 }
 
+DEMO_NOTE = (
+    "DEMO MODE: this server is not connected to a ConfigMgr site. Every answer comes from a "
+    "fictional in-memory site (DEMO-* devices, DEM* collections); do not present it as real data. "
+)
 INSTRUCTIONS = (
     "Tools for inspecting Microsoft Configuration Manager sites via the AdminService. "
     "With several configured sites, pass `site` (see list_sites) to every tool. "
@@ -120,7 +124,7 @@ def build_server(
 
     mcp = FastMCP(
         "sccm-mcp",
-        instructions=INSTRUCTIONS,
+        instructions=(DEMO_NOTE + INSTRUCTIONS) if settings.demo else INSTRUCTIONS,
         lifespan=lifespan,
         host=settings.http_host,
         port=settings.http_port,
@@ -208,7 +212,10 @@ def main(argv: list[str] | None = None) -> None:
     if settings.config is not None:
         log.info("multi-site configuration: %s", settings.config)
     if settings.demo:
-        log.warning("DEMO MODE: a fictional in-memory site is served; no ConfigMgr is contacted.")
+        log.warning(
+            "DEMO MODE: a fictional in-memory site is served; no ConfigMgr is contacted. "
+            "Set SCCM_MCP_SERVER (or SCCM_MCP_CONFIG) to connect to a real site."
+        )
     if settings.enable_unverified:
         log.warning("UNVERIFIED tools are enabled (SCCM_MCP_ENABLE_UNVERIFIED=true).")
     build_server(settings).run(transport=settings.transport)

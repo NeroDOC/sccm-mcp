@@ -78,10 +78,14 @@ site enables it and every site enforces its own tier at call time. Tools take an
 required when more than one site is configured.
 
 ## D18 - Demo mode
-`SCCM_MCP_DEMO` / `--demo` gives `httpx` a `MockTransport` backed by invented fixtures (`demo.py`),
+`SCCM_MCP_DEMO` / `--demo`, or a start with no connection settings at all, gives `httpx` a `MockTransport` backed by invented fixtures (`demo.py`),
 so the server starts without a site and every tool can be run, for sandboxes and trials. It is a
 transport swap: readers, tools, tiers and safety code are the ones used in production. The fixtures
-are not evidence that a route works on a real site.
+are not evidence that a route works on a real site. Starting the demo when nothing is configured
+(instead of failing) was chosen so that analysers and first-time users can run the server; the
+risk (a real deployment that lost its server setting would answer with fictional data) is covered
+by a loud log warning, an instruction to the model, the obvious fictional names, and
+`SCCM_MCP_DEMO=false`.
 
 ## D14 - One two-step tool per action
 Write and destructive actions are single tools (`add_collection_members`, `refresh_collection`,

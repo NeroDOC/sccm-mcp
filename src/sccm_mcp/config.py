@@ -13,6 +13,8 @@ from sccm_mcp.errors import ConfigError
 
 _SERVER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,252}(:\d{1,5})?")
 _TRUE = {"1", "true", "yes", "on"}
+_FALSE = {"0", "false", "no", "off"}
+_CONNECTION_KEYS = ("username", "password", "ca_bundle", "base_path", "insecure_skip_tls_verify")
 _BASE_PATH_RE = re.compile(r"/[A-Za-z0-9_./\-]{0,200}")
 
 
@@ -104,14 +106,14 @@ class Settings(BaseSettings):
     @classmethod
     def _demo_defaults(cls, data: object) -> object:
         """Demo mode needs no server: fill in an invented one and switch authentication off."""
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or data.get("server") or data.get("config"):
             return data
-        if (
-            str(data.get("demo", "")).lower() in _TRUE
-            and not data.get("server")
-            and not data.get("config")
-        ):
-            return {**data, "server": "demo.example.com", "auth": "none"}
+        flag = str(data.get("demo", "")).lower()
+        # Without any connection setting at all the server runs the demo (SCCM_MCP_DEMO=false
+        # restores the "missing SCCM_MCP_SERVER" error); a half-configured site stays an error.
+        unconfigured = all(data.get(k) is None for k in ("server", "config", *_CONNECTION_KEYS))
+        if flag in _TRUE or (flag not in _FALSE and unconfigured):
+            return {**data, "demo": True, "server": "demo.example.com", "auth": "none"}
         return data
 
     @model_validator(mode="after")

@@ -31,14 +31,19 @@ allow-lists, rate limits, read-back verification and an append-only audit log ap
 - Strict OData builder (no injection), Kerberos/NTLM (Negotiate) auth, typed errors with actionable messages.
 
 ## Try it without ConfigMgr (demo mode)
-`sccm-mcp --demo` (or `SCCM_MCP_DEMO=true`) serves a **fictional site in memory**: no ConfigMgr, no
-credentials, no network. Every tool answers from invented data (devices `DEMO-PC-001`..., collections
+**With no configuration at all** (no `SCCM_MCP_SERVER`, no `SCCM_MCP_CONFIG`, no credentials), and
+with `sccm-mcp --demo` or `SCCM_MCP_DEMO=true`, the server serves a **fictional site in memory**: no
+ConfigMgr, no credentials, no network. It logs a `DEMO MODE` warning and tells the model that the
+data is fictional. Every tool answers from invented data (devices `DEMO-PC-001`..., collections
 `DEM00010`...), and the two-step write and delete flows change only that in-memory data. Use it to
 look at the tools, in a sandbox, or to see what the model gets back.
 
 ```bash
-uvx sccm-mcp --demo
+uvx sccm-mcp            # demo, because nothing is configured
+uvx sccm-mcp --demo     # explicit
 ```
+Giving only part of a connection (for example a username without `SCCM_MCP_SERVER`) is still an
+error, and `SCCM_MCP_DEMO=false` makes a missing server an error again.
 Add `SCCM_MCP_ENABLE_WRITE=true` / `SCCM_MCP_ENABLE_DESTRUCTIVE=true` /
 `SCCM_MCP_ENABLE_UNVERIFIED=true` to try those tools too. Demo data is not realistic ConfigMgr
 output and nothing proves a tool works on a real site; see the tool reference for what was verified.
@@ -98,8 +103,8 @@ All via environment variables (`.env` is for local development only; see `.env.e
 
 | Variable | Default | Description |
 |---|---|---|
-| `SCCM_MCP_SERVER` | *(one of server/config)* | SMS Provider FQDN (optionally `:port`), no scheme |
-| `SCCM_MCP_DEMO` / `--demo` | `false` | Fictional in-memory site, no server needed (see [demo mode](#try-it-without-configmgr-demo-mode)) |
+| `SCCM_MCP_SERVER` | *(one of server/config; none = demo)* | SMS Provider FQDN (optionally `:port`), no scheme |
+| `SCCM_MCP_DEMO` / `--demo` | auto | `true` forces the fictional in-memory site; by default it is used only when nothing is configured; `false` turns that off (see [demo mode](#try-it-without-configmgr-demo-mode)) |
 | `SCCM_MCP_CONFIG` | - | TOML file with several site profiles ([multi-site](#multiple-sites-domains)); exclusive with `SCCM_MCP_SERVER` |
 | `SCCM_MCP_BASE_PATH` | `/AdminService` | Override for CMG-style paths |
 | `SCCM_MCP_AUTH` | `negotiate` | `negotiate` (Kerberos/NTLM) or `none` (tests) |

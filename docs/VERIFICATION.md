@@ -15,7 +15,7 @@ hostnames, users or tokens into public issues.
 - [ ] `uv run pytest -q` -> all pass (integration tests skipped).
 - [ ] `uv run sccm-mcp --version` prints the version.
 - [ ] `SCCM_MCP_SERVER=x.example.com uv run sccm-mcp` starts and logs `active tiers: read` on stderr.
-- [ ] `uv run sccm-mcp --demo` starts without any site, logs `DEMO MODE`, and every tool answers from the fictional data.
+- [ ] `uv run sccm-mcp --demo` (or just `uv run sccm-mcp` with no `SCCM_MCP_*` variables) starts without any site, logs `DEMO MODE`, and every tool answers from the fictional data.
 
 ## C. Connectivity and auth
 - [ ] `curl --negotiate -u : --cacert ca.pem https://<fqdn>/AdminService/wmi/SMS_Site` returns JSON (proves Kerberos + TLS outside the MCP).
