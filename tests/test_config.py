@@ -76,5 +76,28 @@ def test_http_transport_non_loopback_refused() -> None:
 def test_load_settings_friendly_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SCCM_MCP_SERVER", raising=False)
     monkeypatch.delenv("SCCM_MCP_CONFIG", raising=False)
+    monkeypatch.setenv("SCCM_MCP_DEMO", "false")  # opt out of the no-configuration demo
     with pytest.raises(ConfigError, match="SCCM_MCP_SERVER"):
+        load_settings()
+
+
+def test_no_configuration_means_demo_but_a_half_configured_site_is_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for var in (
+        "SCCM_MCP_SERVER",
+        "SCCM_MCP_CONFIG",
+        "SCCM_MCP_DEMO",
+        "SCCM_MCP_USERNAME",
+        "SCCM_MCP_PASSWORD",
+        "SCCM_MCP_CA_BUNDLE",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    s = load_settings()
+    assert s.demo and s.auth == "none"
+    monkeypatch.setenv("SCCM_MCP_USERNAME", "u@EXAMPLE.COM")
+    monkeypatch.setenv("SCCM_MCP_PASSWORD", "x")
+    with pytest.raises(
+        ConfigError, match="SCCM_MCP_SERVER"
+    ):  # credentials but no server: a mistake
         load_settings()

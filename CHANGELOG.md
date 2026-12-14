@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-14
+
+### Added
+- Demo mode: `sccm-mcp --demo` or `SCCM_MCP_DEMO=true` serves a fictional in-memory site, so the
+  server starts without ConfigMgr, credentials or network and every tool can be tried (the write
+  and delete flows change only the in-memory data). Useful for sandboxes and trials.
+
+### Changed
+- A start with **no connection setting at all** (no `SCCM_MCP_SERVER`, `SCCM_MCP_CONFIG`,
+  credentials, CA bundle or base path) now runs the demo instead of failing with "set exactly one of
+  SCCM_MCP_SERVER or SCCM_MCP_CONFIG". It logs a `DEMO MODE` warning and tells the model the data is
+  fictional. Part of a connection without a server (for example a username) is still an error;
+  `SCCM_MCP_DEMO=false` restores the old error. If a real deployment loses its server setting it
+  will answer with fictional data, so check the startup log.
+
 ## [0.15.1] - 2026-12-09
 
 ### Changed

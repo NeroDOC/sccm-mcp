@@ -15,6 +15,7 @@ def test_bad_config_exits_2_with_message_on_stderr(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.delenv("SCCM_MCP_SERVER", raising=False)
+    monkeypatch.setenv("SCCM_MCP_DEMO", "false")  # without it the unconfigured server runs the demo
     with pytest.raises(SystemExit) as ei:
         main([])
     cap = capsys.readouterr()

@@ -50,7 +50,14 @@ def build_httpx_client(settings: Settings, *, get_only: bool) -> httpx.AsyncClie
 
         hooks["request"] = [_guard]
 
+    transport = None
+    if settings.demo:
+        from sccm_mcp import demo
+
+        transport = demo.transport()  # no network: a fictional site served in memory
+
     return httpx.AsyncClient(
+        transport=transport,
         base_url=settings.base_url + "/",
         auth=build_auth(settings),
         verify=verify,

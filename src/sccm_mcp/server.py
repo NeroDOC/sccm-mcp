@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import logging
+import os
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -35,6 +36,10 @@ DEFAULT_REGISTRARS: Mapping[Tier, Registrar] = {
     Tier.DESTRUCTIVE: destructive.register,
 }
 
+DEMO_NOTE = (
+    "DEMO MODE: this server is not connected to a ConfigMgr site. Every answer comes from a "
+    "fictional in-memory site (DEMO-* devices, DEM* collections); do not present it as real data. "
+)
 INSTRUCTIONS = (
     "Tools for inspecting Microsoft Configuration Manager sites via the AdminService. "
     "With several configured sites, pass `site` (see list_sites) to every tool. "
@@ -119,7 +124,7 @@ def build_server(
 
     mcp = FastMCP(
         "sccm-mcp",
-        instructions=INSTRUCTIONS,
+        instructions=(DEMO_NOTE + INSTRUCTIONS) if settings.demo else INSTRUCTIONS,
         lifespan=lifespan,
         host=settings.http_host,
         port=settings.http_port,
@@ -186,7 +191,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--version", action="version", version=f"sccm-mcp {__version__}")
     parser.add_argument("--env-file", help="Load settings from a .env file (local dev only).")
     parser.add_argument("--transport", choices=["stdio", "streamable-http"])
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Serve a fictional in-memory site (no ConfigMgr, no network).",
+    )
     args = parser.parse_args(argv)
+    if args.demo:
+        os.environ["SCCM_MCP_DEMO"] = "true"
     try:
         settings = load_settings(args.env_file)
         if args.transport:
@@ -199,6 +211,11 @@ def main(argv: list[str] | None = None) -> None:
     log.info("sccm-mcp %s starting", __version__)
     if settings.config is not None:
         log.info("multi-site configuration: %s", settings.config)
+    if settings.demo:
+        log.warning(
+            "DEMO MODE: a fictional in-memory site is served; no ConfigMgr is contacted. "
+            "Set SCCM_MCP_SERVER (or SCCM_MCP_CONFIG) to connect to a real site."
+        )
     if settings.enable_unverified:
         log.warning("UNVERIFIED tools are enabled (SCCM_MCP_ENABLE_UNVERIFIED=true).")
     build_server(settings).run(transport=settings.transport)
