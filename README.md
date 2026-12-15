@@ -344,5 +344,9 @@ Next: collection rules and collection deletion, deployments, bulk cleanup of sta
 actions (once the operation types are known), CMPivot (a POST), an MCPB bundle. Items that need
 rights the maintainer's test account lacks are listed there as open for contributions.
 
+## Privacy
+No telemetry, no data storage, only your own ConfigMgr site is contacted: see
+[PRIVACY.md](https://github.com/NeroDOC/sccm-mcp/blob/main/PRIVACY.md).
+
 ## License
 MIT - see [LICENSE](LICENSE). Contributions: [CONTRIBUTING.md](https://github.com/NeroDOC/sccm-mcp/blob/main/CONTRIBUTING.md).
