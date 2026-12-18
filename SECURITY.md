@@ -38,6 +38,8 @@ Everything returned by ConfigMgr (device/collection names, comments, description
   eliminate risk; keep a human in the loop for write/destructive calls.
 
 ## Demo mode
+Demo mode turns the write, destructive and unverified tiers on by default, since the site is
+fictional and in memory; each can still be switched off explicitly.
 `SCCM_MCP_DEMO=true` / `--demo`, and a start with no connection setting at all, replace the HTTP
 transport with an in-memory fake: no network connection is opened and no credentials are used.
 Tiers, limits, tokens and audit behave as usual. A server that is meant to be real but lost its

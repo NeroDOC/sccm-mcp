@@ -44,8 +44,9 @@ uvx sccm-mcp --demo     # explicit
 ```
 Giving only part of a connection (for example a username without `SCCM_MCP_SERVER`) is still an
 error, and `SCCM_MCP_DEMO=false` makes a missing server an error again.
-Add `SCCM_MCP_ENABLE_WRITE=true` / `SCCM_MCP_ENABLE_DESTRUCTIVE=true` /
-`SCCM_MCP_ENABLE_UNVERIFIED=true` to try those tools too. Demo data is not realistic ConfigMgr
+All tiers are on in demo mode (read, write, destructive and the unverified tools: all 49 tools),
+because nothing real can change. Set `SCCM_MCP_ENABLE_WRITE=false` (and the other two) to switch a
+tier off again. Demo data is not realistic ConfigMgr
 output and nothing proves a tool works on a real site; see the tool reference for what was verified.
 
 ## Prerequisites
