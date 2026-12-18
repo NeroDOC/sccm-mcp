@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.17.0] - 2026-12-18
+
+### Changed
+- Demo mode now enables the write, destructive and unverified tiers by default (all 49 tools), as
+  nothing real can change. An explicit `SCCM_MCP_ENABLE_WRITE=false` (and the other two) still
+  switches a tier off. Outside demo mode nothing changes.
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

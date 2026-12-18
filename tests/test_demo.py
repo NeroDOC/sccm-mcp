@@ -82,6 +82,32 @@ async def test_every_read_tool_runs_in_demo_mode() -> None:
         assert out is not None, name
 
 
+async def test_demo_enables_every_tier_by_default() -> None:
+    s = demo_settings()
+    assert s.enable_write and s.enable_destructive and s.enable_unverified
+    mcp = build_server(s, ctx=build_context(s))
+    names = {t.name for t in await mcp.list_tools()}
+    assert len(names) == 49 and {"delete_devices", "create_collection"} <= names
+    # the unverified tools answer from the fixtures too
+    plan = await call(
+        mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
+    )
+    assert plan["status"] == "planned"
+
+
+async def test_demo_tiers_can_still_be_switched_off() -> None:
+    s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
+    mcp = build_server(s, ctx=build_context(s))
+    names = {t.name for t in await mcp.list_tools()}
+    assert len(names) == 42 and "delete_devices" not in names
+
+
+def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SCCM_MCP_DEMO", "false")
+    s = Settings(server="sccm.example.com")
+    assert not (s.enable_write or s.enable_destructive or s.enable_unverified)
+
+
 async def test_demo_data_is_coherent() -> None:
     s = demo_settings()
     mcp = build_server(s, ctx=build_context(s))
