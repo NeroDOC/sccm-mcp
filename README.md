@@ -1,6 +1,11 @@
 # sccm-mcp
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/nerodoc/sccm-mcp)](https://m8ven.ai/mcp/nerodoc/sccm-mcp?s=readme)
+[![CI](https://github.com/NeroDOC/sccm-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/NeroDOC/sccm-mcp/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/sccm-mcp)](https://pypi.org/project/sccm-mcp/)
+[![Python](https://img.shields.io/pypi/pyversions/sccm-mcp)](https://pypi.org/project/sccm-mcp/)
+[![License](https://img.shields.io/pypi/l/sccm-mcp)](https://github.com/NeroDOC/sccm-mcp/blob/main/LICENSE)
+[![Downloads](https://img.shields.io/pypi/dm/sccm-mcp)](https://pypi.org/project/sccm-mcp/)
 
 An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant **inspect** and
 carefully **manage** (collection membership, refresh, collection creation, device deletion) a Microsoft Configuration Manager (SCCM / ConfigMgr / MECM)
