@@ -14,6 +14,7 @@ from sccm_mcp.errors import ConfigError
 _SERVER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,252}(:\d{1,5})?")
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
+_DEMO_TIERS = ("enable_write", "enable_destructive", "enable_unverified")
 _CONNECTION_KEYS = ("username", "password", "ca_bundle", "base_path", "insecure_skip_tls_verify")
 _BASE_PATH_RE = re.compile(r"/[A-Za-z0-9_./\-]{0,200}")
 
@@ -113,7 +114,9 @@ class Settings(BaseSettings):
         # restores the "missing SCCM_MCP_SERVER" error); a half-configured site stays an error.
         unconfigured = all(data.get(k) is None for k in ("server", "config", *_CONNECTION_KEYS))
         if flag in _TRUE or (flag not in _FALSE and unconfigured):
-            return {**data, "demo": True, "server": "demo.example.com", "auth": "none"}
+            # The demo site is fictional and in memory, so every tier is on unless set explicitly.
+            tiers = {k: True for k in _DEMO_TIERS if data.get(k) is None}
+            return {**tiers, **data, "demo": True, "server": "demo.example.com", "auth": "none"}
         return data
 
     @model_validator(mode="after")
