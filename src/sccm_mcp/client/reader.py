@@ -6,7 +6,9 @@ Everything here is GET-only (it only holds a ``ReadClient``).
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import re
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypeVar
 
@@ -69,6 +71,7 @@ from sccm_mcp.models import (
     DeviceCompliance,
     DeviceDeployments,
     DeviceHardware,
+    DeviceName,
     DeviceSecurity,
     DeviceTimeline,
     Disk,
@@ -77,9 +80,14 @@ from sccm_mcp.models import (
     DuplicateDevices,
     FleetSummary,
     Folder,
+    HardwareModelReport,
     InstalledSoftware,
+    InventoryMatch,
     LowDiskDevice,
     MaintenanceTask,
+    MissingDevices,
+    ModelCount,
+    ModelDevice,
     MyPermissions,
     NetworkAdapter,
     NoncompliantDevice,
@@ -90,6 +98,7 @@ from sccm_mcp.models import (
     SavedQuery,
     SavedQueryDetail,
     SecurityScope,
+    SerialDevice,
     SiteAlert,
     SiteHealth,
     SiteInfo,
@@ -99,6 +108,7 @@ from sccm_mcp.models import (
     SoftwareHit,
     SoftwareUpdate,
     SoftwareUpdateDetail,
+    SoftwareVersionReport,
     StaleDevice,
     TaskSequence,
     TimelineEvent,
@@ -110,6 +120,7 @@ from sccm_mcp.models import (
     User,
     UserDeployments,
     UserDetail,
+    VersionCount,
 )
 
 M = TypeVar("M", bound=BaseModel)
@@ -1006,6 +1017,133 @@ class Reader:
         ids = sorted({r["ResourceID"] for r in _rows(data) if isinstance(r.get("ResourceID"), int)})
         names = await self._device_names(ids)
         return [SoftwareHit(resource_id=i, device_name=names.get(i), product=norm) for i in ids]
+
+    async def _matches_by_name(self, found: dict[int, str]) -> list[InventoryMatch]:
+        names = await self._device_names(sorted(found))
+        return [
+            InventoryMatch(resource_id=i, device_name=names.get(i), value=found[i])
+            for i in sorted(found)
+        ]
+
+    async def find_devices_by_serial(
+        self, serial: str, *, limit: int | None = None, offset: int = 0
+    ) -> Page[SerialDevice]:
+        # Paged: vendor placeholder serials are shared by hundreds of devices.
+        page = await self._query(
+            ent.INV_BIOS,
+            SerialDevice,
+            where=[Eq("SerialNumber", serial.strip())],
+            limit=limit,
+            offset=offset,
+        )
+        names = await self._device_names([d.resource_id for d in page.items if d.resource_id])
+        for d in page.items:
+            d.device_name = names.get(d.resource_id or 0)
+        return page
+
+    async def find_devices_by_ip(self, address: str) -> list[InventoryMatch]:
+        try:
+            wanted = ipaddress.ip_address(address.strip())
+        except ValueError:
+            raise ValidationFailure("address must be an IPv4 or IPv6 address.") from None
+        rows, cut = await self._scan(
+            ent.INV_NETWORK,
+            ["ResourceID", "IPAddress"],
+            where=[Contains("IPAddress", str(wanted))],
+            cap=500,
+        )
+        if cut:
+            raise ValidationFailure("Too many adapters match this address to check them all.")
+        # IPAddress is one comma-separated string, and "10.0.0.1" is inside "10.0.0.10".
+        found = {
+            r["ResourceID"]: str(wanted)
+            for r in rows
+            if str(wanted) in [a.strip().lower() for a in str(r.get("IPAddress")).split(",")]
+        }
+        return await self._matches_by_name(found)
+
+    async def find_devices_by_model(
+        self, model: str, *, limit: int | None = None, offset: int = 0
+    ) -> Page[ModelDevice]:
+        page = await self._query(
+            ent.INV_SYSTEM,
+            ModelDevice,
+            where=[Contains("Model", model)],
+            limit=limit,
+            offset=offset,
+        )
+        names = await self._device_names([d.resource_id for d in page.items if d.resource_id])
+        for d in page.items:
+            d.device_name = names.get(d.resource_id or 0)
+        return page
+
+    async def hardware_model_report(self) -> HardwareModelReport:
+        rows, cut = await self._scan(
+            ent.INV_SYSTEM, ["ResourceID", "Manufacturer", "Model"], cap=20000
+        )
+        per_device = {r["ResourceID"]: (r.get("Manufacturer"), r.get("Model")) for r in rows}
+        counts = Counter(per_device.values()).most_common()
+        return HardwareModelReport(
+            models=[ModelCount(manufacturer=a, model=b, devices=n) for (a, b), n in counts],
+            devices=len(per_device),
+            truncated=cut,
+        )
+
+    async def _software_rows(self, product: str) -> tuple[list[dict[str, Any]], bool]:
+        return await self._scan(
+            ent.INV_SOFTWARE,
+            ["ResourceID", "ProductName", "ProductVersion"],
+            where=[Contains("ProductName", product)],
+            cap=20000,
+        )
+
+    async def software_version_report(self, product: str) -> SoftwareVersionReport:
+        rows, cut = await self._software_rows(product)
+        seen = {(r.get("ProductName"), r.get("ProductVersion"), r["ResourceID"]) for r in rows}
+        counts = Counter((name, version) for name, version, _ in seen).most_common()
+        return SoftwareVersionReport(
+            versions=[VersionCount(product=a, version=b, devices=n) for (a, b), n in counts],
+            devices=len({device for *_, device in seen}),
+            truncated=cut,
+        )
+
+    async def _missing(
+        self, having: tuple[list[dict[str, Any]], bool], limit: int | None, offset: int
+    ) -> MissingDevices:
+        """Clients with hardware inventory whose ResourceID is not among ``having``."""
+        rows, cut = having
+        clients, cut_clients = await self._scan(
+            ent.COMBINED_DEVICE,
+            ["ResourceID", "Name"],
+            where=[Eq("IsClient", True)],
+            cap=20000,
+        )
+        inventory, cut_inventory = await self._scan(ent.INV_SYSTEM, ["ResourceID"], cap=20000)
+        if cut or cut_clients or cut_inventory:
+            # A partial list would report devices as missing something they have.
+            raise ValidationFailure("Too many rows to compare reliably on this site.")
+        reported = {r["ResourceID"] for r in inventory}
+        base = {r["ResourceID"]: r.get("Name") for r in clients if r["ResourceID"] in reported}
+        missing = sorted(set(base) - {r["ResourceID"] for r in rows})
+        limit = min(limit or 25, 200)
+        page = missing[offset : offset + limit]
+        return MissingDevices(
+            items=[DeviceName(resource_id=i, device_name=base[i]) for i in page],
+            total=len(missing),
+            checked=len(base),
+            has_more=offset + limit < len(missing),
+        )
+
+    async def find_devices_without_software(
+        self, product: str, *, limit: int | None = None, offset: int = 0
+    ) -> MissingDevices:
+        return await self._missing(await self._software_rows(product), limit, offset)
+
+    async def find_devices_without_tpm(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> MissingDevices:
+        having = await self._scan(ent.INV_TPM, ["ResourceID"], cap=20000)
+        return await self._missing(having, limit, offset)
 
     async def list_devices_low_disk(
         self, *, free_mb_below: int = 10240, limit: int | None = None
