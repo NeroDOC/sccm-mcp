@@ -131,6 +131,17 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "Name": "Demo - Pilot",
                 "Comment": "Two test PCs",
                 "CollectionType": 2,
+                "RefreshType": 2,
+                "RefreshSchedule": [
+                    {
+                        "@odata.type": "#AdminService.SMS_ST_RecurInterval",
+                        "DaySpan": 1,
+                        "HourSpan": 0,
+                        "MinuteSpan": 0,
+                        "IsGMT": False,
+                        "StartTime": _TS,
+                    }
+                ],
                 "MemberCount": 2,
                 "LimitToCollectionID": "SMS00001",
                 "IsBuiltIn": False,
@@ -885,6 +896,9 @@ class DemoSite:
                 "CollectionNames": ["All Systems"],
             }
             return _json({"value": values[m.group(2)]})
+        if m := re.fullmatch(r"wmi/SMS_Collection\('(\w+)'\)", path):
+            rows = [c for c in self.data["SMS_Collection"] if c["CollectionID"] == m.group(1)]
+            return _json({"value": copy.deepcopy(rows)}) if rows else _json({}, 404)
         if m := re.fullmatch(r"wmi/SMS_CollectionSettings\('(\w+)'\)", path):
             rows = [
                 r for r in self.data["SMS_CollectionSettings"] if r["CollectionID"] == m.group(1)

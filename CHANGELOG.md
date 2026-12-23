@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.27.0] - 2026-12-24
+
+### Added
+- `get_collection` returns `refresh_schedule` for scheduled collections (verified live for interval
+  schedules; weekly, monthly and one-time schedules follow the documented fields).
+
 ## [0.26.0] - 2026-12-23
 
 ### Added

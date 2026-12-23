@@ -221,6 +221,10 @@ async def test_demo_user_and_approval_reads() -> None:
     assert schema and set(schema["properties"]) == set(user)
     col = await call(mcp, "get_collection", {"collection_id": "DEM00012"})
     assert col["name"] == "Demo - Staff" and col["refresh_type"] == 4
+    assert col["refresh_schedule"] is None  # incremental only
+    pilot = await call(mcp, "get_collection", {"collection_id": "DEM00010"})
+    token = pilot["refresh_schedule"][0]
+    assert token["kind"] == "RecurInterval" and token["day_span"] == 1
     cols = await call(mcp, "get_user_collections", {"resource_id": 2063000001})
     assert [c["collection_id"] for c in cols] == ["DEM00012"]
     blocked = await call(mcp, "list_unapproved_or_blocked_devices", {})
