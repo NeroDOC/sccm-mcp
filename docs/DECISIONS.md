@@ -60,12 +60,15 @@ Building the extra was verified on macOS; Linux is covered by CI (`kerberos` job
 handshake against a real SMS Provider remains unverified.
 
 ## D11 - Strict tool schemas
-FastMCP silently drops unknown arguments by default. `server._forbid_unknown_arguments` sets
+The SDK's server silently drops unknown arguments by default. `server._forbid_unknown_arguments` sets
 `extra="forbid"` and `additionalProperties: false` on every registered tool (uses the SDK's private
 tool manager; covered by `test_tool_schemas_are_strict` so an SDK change fails loudly).
 
 ## D10 - MCP SDK
-Pinned `mcp>=1.2,<2` (uses `mcp.server.fastmcp.FastMCP`; the 2.x docs rename it).
+Pinned `mcp>=2.4,<3` (`MCPServer`). 2.x serves both specification 2026-07-28 and the initialize
+handshake of older clients. An unknown tool is turned into a JSON-RPC error by `SccmServer`.
+The call rate limit is one budget per server; remote HTTP validates `Origin` only, because `Host`
+belongs to the required reverse proxy.
 
 ## D13 - Multiple sites
 Sites are TOML profiles (`SCCM_MCP_CONFIG`); one `AppContext` per site, each with its own clients,

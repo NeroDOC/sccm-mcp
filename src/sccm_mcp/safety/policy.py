@@ -41,6 +41,7 @@ class Policy:
         self._s = settings
         self._clock = clock
         self._writes: deque[float] = deque()
+        self._calls: deque[float] = deque()
         self._sem = asyncio.Semaphore(settings.max_concurrent_writes)
 
     # --- scope ---
@@ -76,6 +77,17 @@ class Policy:
             )
 
     # --- rate / concurrency ---
+    def check_call_rate(self) -> None:
+        now = self._clock()
+        while self._calls and now - self._calls[0] >= 60:
+            self._calls.popleft()
+        if len(self._calls) >= self._s.call_rate_per_minute:
+            raise RateLimitError(
+                f"More than {self._s.call_rate_per_minute} tool calls in the last minute; "
+                "wait and try again (SCCM_MCP_CALL_RATE_PER_MINUTE)."
+            )
+        self._calls.append(now)
+
     def _check_rate(self) -> None:
         now = self._clock()
         while self._writes and now - self._writes[0] >= 60:

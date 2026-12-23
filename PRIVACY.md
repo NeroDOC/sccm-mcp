@@ -6,7 +6,8 @@ and receives no data from it.
 ## What the server does with data
 - **Connects only to your ConfigMgr site.** The one outbound destination is the AdminService URL you
   configure (`SCCM_MCP_SERVER`, or the sites in `SCCM_MCP_CONFIG`). Nothing else is contacted.
-- **No telemetry.** No analytics, crash reporting, update checks or phone-home of any kind.
+- **No telemetry.** No analytics, crash reporting, update checks or phone-home of any kind. (The
+  MCP SDK depends on the OpenTelemetry API, which does nothing unless you configure an exporter.)
 - **No data storage.** Results from ConfigMgr are returned to the MCP client and are not cached or
   written to disk by the server. Plan tokens for write/destructive calls live in memory only and are
   lost on restart.

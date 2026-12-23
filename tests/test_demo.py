@@ -89,7 +89,9 @@ def test_demo_needs_no_server_and_no_credentials() -> None:
 async def test_every_read_tool_runs_in_demo_mode() -> None:
     s = demo_settings(enable_unverified=True)
     mcp = build_server(s, ctx=build_context(s))
-    tools = {t.name for t in await mcp.list_tools() if t.annotations and t.annotations.readOnlyHint}
+    tools = {
+        t.name for t in await mcp.list_tools() if t.annotations and t.annotations.read_only_hint
+    }
     assert tools == set(READ_CALLS), tools ^ set(READ_CALLS)
     for name, args in READ_CALLS.items():
         out = await call(mcp, name, args)

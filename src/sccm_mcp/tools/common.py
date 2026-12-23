@@ -8,8 +8,8 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, ParamSpec, TypeVar
 
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
@@ -48,7 +48,7 @@ Limit = Annotated[int | None, Field(ge=1, le=200, description="Page size (server
 Offset = Annotated[int, Field(ge=0, le=1_000_000, description="Number of rows to skip.")]
 
 READ_ONLY = ToolAnnotations(
-    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+    read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
 
 
@@ -71,7 +71,7 @@ def guarded(fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
 
 
 def register_tool(
-    mcp: FastMCP[Any],
+    mcp: MCPServer[Any],
     ctx: AppContext,
     *,
     name: str,
@@ -82,7 +82,12 @@ def register_tool(
     """Decorator factory. Unverified tools are skipped (not registered) unless explicitly enabled."""
 
     def deco(fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
-        wrapped = guarded(fn)
+        @functools.wraps(fn)
+        async def limited(*args: P.args, **kwargs: P.kwargs) -> R:
+            ctx.policy.check_call_rate()  # one budget for the whole server
+            return await fn(*args, **kwargs)
+
+        wrapped = guarded(limited)
         cfg = ctx.settings
         listed = not cfg.enabled_tools or name in cfg.enabled_tools
         if (verified or cfg.enable_unverified) and listed and name not in cfg.disabled_tools:
