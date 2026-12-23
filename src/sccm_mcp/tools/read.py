@@ -8,6 +8,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from sccm_mcp.context import AppContext
+from sccm_mcp.errors import SccmMcpError
 from sccm_mcp.models import (
     Administrator,
     AppDeployment,
@@ -30,8 +31,10 @@ from sccm_mcp.models import (
     Device,
     DeviceBatch,
     DeviceComparison,
+    DeviceDeployments,
     DeviceHardware,
     DeviceSecurity,
+    DeviceTimeline,
     DistributionPoint,
     DuplicateDevices,
     FleetSummary,
@@ -44,9 +47,12 @@ from sccm_mcp.models import (
     PrimaryUser,
     SecurityScope,
     SiteAlert,
+    SiteComparison,
+    SiteHealth,
     SiteInfo,
     SitePackage,
     SiteRef,
+    SiteSnapshot,
     SiteSystemStatus,
     SoftwareHit,
     SoftwareUpdate,
@@ -904,3 +910,61 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
                 notice="The audit log goes to stderr; set SCCM_MCP_AUDIT_LOG_PATH to read it here.",
             )
         return AuditEntries(entries=found[0], truncated=found[1])
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_deployments",
+        title="Get device deployments",
+        annotations=READ_ONLY,
+    )
+    async def get_device_deployments(
+        resource_id: ResourceId, site: Site = None
+    ) -> DeviceDeployments:
+        """Deployments targeted at the collections of a device. Targeted does not mean installed; user-targeted deployments are not included."""
+        return await ctx.site(site).reader.get_device_deployments(resource_id)
+
+    @register_tool(
+        mcp, ctx, name="get_device_timeline", title="Get device timeline", annotations=READ_ONLY
+    )
+    async def get_device_timeline(
+        resource_id: ResourceId, limit: Limit = None, site: Site = None
+    ) -> DeviceTimeline:
+        """Dated events of one device (logon, client health, boot, software installs), newest first."""
+        return await ctx.site(site).reader.get_device_timeline(resource_id, limit=limit)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_unused_collections",
+        title="List unused collections",
+        annotations=READ_ONLY,
+    )
+    async def list_unused_collections(
+        collection_type: Literal[1, 2] | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[Collection]:
+        """Custom collections with no deployment, baseline, automatic deployment rule or other collection referring to them. Maintenance windows, variables and client settings are not checked, so this does not mean safe to delete. Paginated."""
+        return await ctx.site(site).reader.list_unused_collections(
+            collection_type=collection_type, limit=limit, offset=offset
+        )
+
+    @register_tool(mcp, ctx, name="get_site_health", title="Get site health", annotations=READ_ONLY)
+    async def get_site_health(site: Site = None) -> SiteHealth:
+        """Components and site systems with warnings or errors, active alerts and update sync, in one call."""
+        return await ctx.site(site).reader.get_site_health()
+
+    @register_tool(mcp, ctx, name="compare_sites", title="Compare sites", annotations=READ_ONLY)
+    async def compare_sites() -> SiteComparison:
+        """Version and fleet counts of every configured site side by side; a failing site reports its error."""
+        snapshots = []
+        for name, c in (ctx.sites or {ctx.name: ctx}).items():
+            try:
+                info = await c.reader.get_site_info()
+                fleet = await c.reader.get_fleet_summary()
+                snapshots.append(SiteSnapshot(name=name, info=info, fleet=fleet))
+            except SccmMcpError as exc:
+                snapshots.append(SiteSnapshot(name=name, error=str(exc)))
+        return SiteComparison(sites=snapshots)

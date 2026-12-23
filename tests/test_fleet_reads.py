@@ -159,3 +159,74 @@ async def test_compare_devices(
         assert out["software_versions_differ"][0]["second"] == ["2"]
     else:
         assert "no software inventory" in out["notice"]
+
+
+async def test_unused_collections_excludes_every_reference(
+    server: Any, api: respx.MockRouter
+) -> None:
+    api.get("/wmi/SMS_DeploymentSummary").respond(json=_rows({"CollectionID": "AAA00001"}))
+    api.get("/wmi/SMS_CollectionDependencies").respond(
+        json=_rows({"SourceCollectionID": "AAA00002"})
+    )
+    api.get("/wmi/SMS_BaselineAssignment").respond(json=_rows({"TargetCollectionID": "AAA00003"}))
+    api.get("/wmi/SMS_AutoDeployment").respond(json=_rows({"CollectionID": "AAA00004"}))
+    route = api.get("/wmi/SMS_Collection").respond(
+        json=_rows(*({"CollectionID": f"AAA0000{i}"} for i in range(1, 6)))
+    )
+    out = await call(server, "list_unused_collections")
+    assert [c["collection_id"] for c in out["items"]] == ["AAA00005"]
+    assert route.calls[0].request.url.params["$filter"] == "IsBuiltIn eq false"
+
+
+async def test_site_health_does_not_call_unreadable_sections_healthy(
+    server: Any, api: respx.MockRouter
+) -> None:
+    components = api.get("/wmi/SMS_ComponentSummarizer").respond(
+        json=_rows({"ComponentName": "A", "Status": 0})
+    )
+    api.get("/wmi/SMS_SiteSystemSummarizer").respond(json=_rows({"Status": 0}))
+    api.get("/wmi/SMS_Alert").respond(403)
+    api.get("/wmi/SMS_SUPSyncStatus").respond(json=_rows({"LastSyncErrorCode": 0}))
+    out = await call(server, "get_site_health")
+    assert out["healthy"] is None and out["unavailable"] == ["alerts"]
+    assert "TallyInterval eq" in components.calls[0].request.url.params["$filter"]
+
+
+async def test_compare_sites_reports_a_failing_site(server: Any, api: respx.MockRouter) -> None:
+    api.get("/wmi/SMS_Site").respond(503)
+    out = await call(server, "compare_sites")
+    assert out["sites"][0]["info"] is None and "503" in out["sites"][0]["error"]
+
+
+async def test_device_deployments_query_by_collection(server: Any, api: respx.MockRouter) -> None:
+    api.get(url__regex=r".*ResourceCollectionMembership.*").respond(
+        json=_rows({"Collection": {"SiteID": "P0100012"}})
+    )
+    route = api.get("/wmi/SMS_DeploymentSummary").respond(
+        json=_rows({"DeploymentID": "x", "CollectionID": "P0100012"})
+    )
+    out = await call(server, "get_device_deployments", {"resource_id": 16777219})
+    assert out["collections_checked"] == 1 and len(out["deployments"]) == 1
+    assert route.calls[0].request.url.params["$filter"] == "(CollectionID eq 'P0100012')"
+
+
+async def test_device_timeline_sorts_and_names_missing_sources(
+    server: Any, api: respx.MockRouter
+) -> None:
+    api.get("/wmi/SMS_R_System(16777219)").respond(
+        json={**DEVICE, "CreationDate": "2026-01-01T00:00:00Z"}
+    )
+    api.get("/wmi/SMS_G_System_CH_ClientSummary").respond(json=_rows())
+    api.get("/wmi/SMS_G_System_OPERATING_SYSTEM").respond(
+        json=_rows({"LastBootUpTime": "2026-12-01T00:00:00Z"})
+    )
+    api.get("/wmi/SMS_G_System_INSTALLED_SOFTWARE").respond(
+        json=_rows({"ProductName": "App", "InstallDate": "2026-06-01T00:00:00Z"})
+    )
+    out = await call(server, "get_device_timeline", {"resource_id": 16777219})
+    assert [e["event"] for e in out["events"]] == [
+        "last_boot",
+        "software_installed",
+        "record_created",
+    ]
+    assert out["unavailable"] == ["client health"]

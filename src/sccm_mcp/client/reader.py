@@ -29,7 +29,7 @@ from sccm_mcp.client.odata import (
 )
 from sccm_mcp.client.read import ReadClient
 from sccm_mcp.config import Settings
-from sccm_mcp.errors import AdminServiceError, NotFoundError, ValidationFailure
+from sccm_mcp.errors import AdminServiceError, NotFoundError, SccmMcpError, ValidationFailure
 from sccm_mcp.models import (
     Administrator,
     AppDeployment,
@@ -56,8 +56,10 @@ from sccm_mcp.models import (
     Device,
     DeviceBatch,
     DeviceComparison,
+    DeviceDeployments,
     DeviceHardware,
     DeviceSecurity,
+    DeviceTimeline,
     Disk,
     DistributionPoint,
     DuplicateDevice,
@@ -72,6 +74,7 @@ from sccm_mcp.models import (
     PrimaryUser,
     SecurityScope,
     SiteAlert,
+    SiteHealth,
     SiteInfo,
     SitePackage,
     SiteSystemStatus,
@@ -80,6 +83,7 @@ from sccm_mcp.models import (
     SoftwareUpdate,
     StaleDevice,
     TaskSequence,
+    TimelineEvent,
     UpdateCompliance,
     UpdateDeployment,
     UpdateGroup,
@@ -514,7 +518,10 @@ class Reader:
         limit: int | None = None,
         offset: int = 0,
     ) -> Page[ComponentStatus]:
-        where: list[Clause] = [AnyOf((Gt("Errors", 0), Gt("Warnings", 0)))] if problems_only else []
+        # One row per component and tally interval exists; keep a single interval.
+        where: list[Clause] = [Eq("TallyInterval", _SINCE_MIDNIGHT)]
+        if problems_only:
+            where.append(AnyOf((Gt("Errors", 0), Gt("Warnings", 0))))
         return await self._query(
             ent.COMPONENT_STATUS, ComponentStatus, where=where, limit=limit, offset=offset
         )
@@ -994,6 +1001,169 @@ class Reader:
             notice="The list is partial; use a smaller number of days." if truncated else None,
         )
 
+    async def get_device_deployments(self, resource_id: int) -> DeviceDeployments:
+        rid = validate_id(resource_id)
+        collections = await self.get_device_collections(rid)
+        ids = [c.collection_id for c in collections]
+        truncated = len(ids) >= self._s.max_page_size
+        found: list[Deployment] = []
+        for start in range(0, len(ids), 40):  # keeps the $filter URL short
+            rows, cut = await self._scan(
+                ent.DEPLOYMENT,
+                sorted(ent.DEPLOYMENT.fields),
+                where=[AnyOf(tuple(Eq("CollectionID", i) for i in ids[start : start + 40]))],
+                cap=1000,
+            )
+            truncated |= cut
+            found += [Deployment.model_validate(r) for r in rows]
+        found.sort(key=lambda d: d.deployment_time or "", reverse=True)
+        truncated |= len(found) > self._s.max_page_size
+        return DeviceDeployments(
+            resource_id=rid,
+            collections_checked=len(ids),
+            deployments=found[: self._s.max_page_size],
+            truncated=truncated,
+            notice="The list is partial." if truncated else None,
+        )
+
+    async def get_device_timeline(
+        self, resource_id: int, *, limit: int | None = None
+    ) -> DeviceTimeline:
+        limit = min(limit or self._s.default_page_size, self._s.max_page_size)
+        device = await self.get_device(resource_id=resource_id)
+        rid = device.resource_id
+        events: list[TimelineEvent] = []
+        unavailable: list[str] = []
+
+        def add(time: Any, event: str, detail: str | None = None) -> None:
+            if time:
+                events.append(TimelineEvent(time=str(time), event=event, detail=detail))
+
+        add(device.last_logon_timestamp, "last_logon", device.last_logon_user)
+        try:
+            data = await self._c.get(
+                entity_key_path(ent.DEVICE, rid),
+                build_params(ent.DEVICE, select=["CreationDate"]),
+            )
+            add((_rows(data) or [{}])[0].get("CreationDate"), "record_created")
+        except SccmMcpError:
+            unavailable.append("record creation date")
+        try:
+            status = await self.get_client_status(rid)
+            add(status.last_active_time, "client_last_active")
+            add(status.last_policy_request, "last_policy_request")
+            add(status.last_ddr, "last_heartbeat")
+            add(status.last_hardware_scan, "last_hardware_scan")
+            add(status.last_software_scan, "last_software_scan")
+        except SccmMcpError:
+            unavailable.append("client health")
+        try:
+            os_rows = await self._inventory(ent.INV_OS, rid)
+            if not os_rows:
+                unavailable.append("operating system inventory")
+            for row in os_rows[:1]:
+                add(row.get("InstallDate"), "os_installed", row.get("Caption"))
+                add(row.get("LastBootUpTime"), "last_boot")
+        except SccmMcpError:
+            unavailable.append("operating system inventory")
+        software_cut = False
+        try:
+            software, software_cut = await self._scan(
+                ent.INV_SOFTWARE,
+                ["ProductName", "ProductVersion", "InstallDate"],
+                where=[Eq("ResourceID", rid)],
+                cap=2000,
+            )
+            if not software:
+                unavailable.append("software inventory")
+            for row in software:
+                label = f"{row.get('ProductName')} {row.get('ProductVersion') or ''}".strip()
+                add(row.get("InstallDate"), "software_installed", label[:200])
+        except SccmMcpError:
+            unavailable.append("software inventory")
+        events.sort(key=lambda e: e.time, reverse=True)
+        return DeviceTimeline(
+            resource_id=rid,
+            name=device.name,
+            events=events[:limit],
+            truncated=software_cut or len(events) > limit,
+            unavailable=unavailable,
+        )
+
+    async def list_unused_collections(
+        self, *, collection_type: int | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[Collection]:
+        """Collections that nothing checked here refers to."""
+        limit = min(limit or self._s.default_page_size, self._s.max_page_size)
+        used: set[str] = set()
+        for entity, field in (
+            (ent.DEPLOYMENT, "CollectionID"),
+            (ent.COLLECTION_DEPENDENCY, "SourceCollectionID"),
+            (ent.BASELINE_ASSIGNMENT, "TargetCollectionID"),
+            (ent.AUTO_DEPLOYMENT, "CollectionID"),
+        ):
+            rows, cut = await self._scan(entity, [field], cap=20000)
+            if cut:  # a partial list would report used collections as unused
+                raise ValidationFailure(f"{entity.path} is too large to check completely.")
+            used |= {str(r[field]) for r in rows if r.get(field)}
+        where: list[Clause] = [Eq("IsBuiltIn", False)]
+        if collection_type is not None:
+            where.append(Eq("CollectionType", collection_type))
+        rows, cut = await self._scan(
+            ent.COLLECTION, sorted(ent.COLLECTION.fields), where=where, cap=20000
+        )
+        if cut:
+            raise ValidationFailure("Too many collections to check completely.")
+        unused = [Collection.model_validate(r) for r in rows]
+        unused = [c for c in unused if c.collection_id not in used]
+        items = unused[offset : offset + limit]
+        more = offset + len(items) < len(unused)
+        return Page[Collection](
+            items=items,
+            count=len(items),
+            offset=offset,
+            truncated=more,
+            next_offset=offset + len(items) if more else None,
+            notice=f"{len(unused)} unused collections in total." if more else None,
+        )
+
+    async def get_site_health(self) -> SiteHealth:
+        unavailable: list[str] = []
+
+        async def section(label: str, make: Any, *, may_be_empty: bool = False) -> list[Any]:
+            try:
+                found = await make()
+            except SccmMcpError:
+                unavailable.append(label)
+                return []
+            items = found if isinstance(found, list) else found.items
+            partial = not isinstance(found, list) and found.truncated
+            # out-of-scope objects look like an empty list; a cut list may hide problems
+            if partial or (not items and not may_be_empty):
+                unavailable.append(label)
+            return list(items)
+
+        most = self._s.max_page_size
+        components = await section(
+            "components", lambda: self.list_component_status(problems_only=False, limit=most)
+        )
+        systems = await section("site systems", lambda: self.list_site_systems(limit=most))
+        alerts = await section("alerts", lambda: self.list_alerts(limit=most), may_be_empty=True)
+        sync = await section("update sync", self.get_update_sync_status)
+        bad_components = [c for c in components if c.status]
+        bad_systems = [s for s in systems if s.status]
+        active = [a for a in alerts if a.state == 0]
+        failing = any(s.last_error_code for s in sync)
+        problems = bool(bad_components or bad_systems or active or failing)
+        return SiteHealth(
+            healthy=False if problems else (None if unavailable else True),
+            components_with_problems=bad_components,
+            site_systems_with_problems=bad_systems,
+            active_alerts=active,
+            update_sync=sync,
+            unavailable=unavailable,
+        )
+
     async def get_collection(self, collection_id: str) -> Collection:
         page = await self._query(
             ent.COLLECTION,
@@ -1170,6 +1340,7 @@ def _logon_name(username: str | None) -> str | None:
     return f"{realm.split('.')[0].upper()}\\{user}" if realm else None
 
 
+_SINCE_MIDNIGHT = "0001128000100008"
 _GUID = re.compile(r"\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?")
 _DEPLOYMENT_KINDS = {1: "application", 5: "software_update"}
 # Observed live: 2 = required (missing), 3 = installed; 0/1 are from the SDK documentation.

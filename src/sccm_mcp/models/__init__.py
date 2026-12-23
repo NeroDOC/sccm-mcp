@@ -631,3 +631,47 @@ class AuditEntries(BaseModel):
     entries: list[dict[str, Any]] = Field(description="Newest first")
     truncated: bool = Field(description="True if older entries exist")
     notice: str | None = None
+
+
+class DeviceDeployments(BaseModel):
+    resource_id: int
+    collections_checked: int
+    deployments: list[Deployment] = Field(
+        description="Deployments targeted at the device's collections (not proof of installation)"
+    )
+    truncated: bool
+    notice: str | None = None
+
+
+class TimelineEvent(BaseModel):
+    time: str
+    event: str
+    detail: str | None = None
+
+
+class DeviceTimeline(BaseModel):
+    resource_id: int
+    name: str | None = None
+    events: list[TimelineEvent] = Field(description="Newest first")
+    truncated: bool
+    unavailable: list[str] = Field(description="Sources that could not be read")
+
+
+class SiteHealth(BaseModel):
+    healthy: bool | None = Field(description="None when a section could not be read")
+    components_with_problems: list[ComponentStatus]
+    site_systems_with_problems: list[SiteSystemStatus]
+    active_alerts: list[SiteAlert]
+    update_sync: list[UpdateSyncStatus]
+    unavailable: list[str] = Field(description="Sections that could not be read")
+
+
+class SiteSnapshot(BaseModel):
+    name: str
+    info: SiteInfo | None = None
+    fleet: FleetSummary | None = None
+    error: str | None = None
+
+
+class SiteComparison(BaseModel):
+    sites: list[SiteSnapshot]
