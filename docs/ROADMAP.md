@@ -22,7 +22,7 @@ a list (`device_names`).
 
 ## Done
 
-83 tools: 78 read, 4 write, 1 destructive. 80 are verified on the live sites (the 33 newest
+90 tools: 85 read, 4 write, 1 destructive. 87 are verified on the live sites (the 40 newest
 site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
 file and is covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
@@ -32,7 +32,7 @@ file and is covered by tests); 3 are shipped but unverified and hidden behind `S
 | Sites and server | `list_sites`, `compare_sites`, `get_site_info`, `get_site_health`, `get_update_sync_status`, `list_site_systems`, `get_site_maintenance_tasks`, `list_component_status`, `list_alerts` |
 | Devices | `get_device`, `get_devices`, `search_devices`, `find_devices_by_os_build`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users`, `list_unapproved_or_blocked_devices` |
 | Inventory | `get_device_hardware`, `get_device_software`, `get_device_network`, `get_device_console_usage`, `get_device_security` |
-| Fleet | `get_fleet_summary`, `find_devices_with_software`, `find_devices_by_mac`, `list_devices_low_disk`, `list_stale_devices` |
+| Fleet | `get_fleet_summary`, `find_devices_with_software`, `find_devices_by_mac`, `find_devices_by_serial`, `find_devices_by_ip`, `find_devices_by_model`, `find_devices_without_software`, `find_devices_without_tpm`, `software_version_report`, `hardware_model_report`, `list_devices_low_disk`, `list_stale_devices` |
 | Users | `list_users`, `get_user`, `get_user_collections`, `get_user_deployments` |
 | Collections | `list_collections`, `get_collection` (with the refresh status), `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders` |
 | Applications and packages | `list_applications`, `get_application`, `list_superseded_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences` |
@@ -75,13 +75,6 @@ was `get_collection_refresh_status` (`get_collection` returns it) and
 | Applications and packages | `get_package`, `get_task_sequence` (the test site shows no packages or task sequences) |
 | Software updates | `get_update_group` (the test site has no update groups), `get_compliance_report` (per collection) |
 
-**2. No class reference page** (`SMS_G_System_*` inventory classes follow the site's inventory
-settings; fleet-wide queries on them have timed out before)
-
-| Domain | Tools |
-|---|---|
-| Inventory | `get_device_processes`, `find_devices_by_serial`, `find_devices_by_ip`, `find_devices_by_model`, `find_devices_without_software`, `find_devices_without_tpm`, `software_version_report`, `hardware_model_report` |
-
 ### Write
 | Domain | Tools | Documentation |
 |---|---|---|
@@ -110,6 +103,7 @@ Bulk destructive tools must show a preview first and respect `SCCM_MCP_MAX_TARGE
 | `get_distribution_point` | rights or no data | `SMS_DistributionPointInfo` returns no rows, although content is on three distribution points |
 | `list_update_packages` | rights or no data | `SMS_SoftwareUpdatesPackage` returns no rows |
 | `find_orphaned_content` | other | no clear definition of "orphaned"; `SMS_PackageBaseclass` is HTTP 404 |
+| `get_device_processes` | rights or no data | `SMS_G_System_PROCESS` returns no rows (the class is off in hardware inventory by default) |
 | `list_status_messages` | AdminService | `SMS_StatusMessage` is HTTP 404 |
 | `get_deployment_type`, `get_application_dependencies`, `get_update_group_contents` | AdminService | `SMS_DeploymentType`, `SMS_CIRelation`, `SMS_CIAssignmentToCI` are HTTP 404 |
 | `list_boundaries`, `get_device_boundary`, `list_drivers`, `get_device_drivers` | AdminService | `SMS_Boundary`, `SMS_Driver` are HTTP 404 |

@@ -304,6 +304,7 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "TimeStamp": _TS,
             }
             for i in ids
+            if i != 16777002  # one device without a TPM
         ],
         "SMS_G_System_ENCRYPTABLE_VOLUME": [
             {"ResourceID": i, "DeviceID": "\\\\?\\Volume{demo}", "TimeStamp": _TS} for i in ids
