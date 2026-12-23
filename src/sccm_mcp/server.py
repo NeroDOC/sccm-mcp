@@ -11,13 +11,16 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.exceptions import MCPError
+from mcp.types import INVALID_PARAMS, CallToolResult, InputRequiredResult
 
 from sccm_mcp import __version__
 from sccm_mcp.client.read import ReadClient
 from sccm_mcp.client.reader import Reader
 from sccm_mcp.client.write import WriteClient
-from sccm_mcp.config import Settings, load_settings
+from sccm_mcp.config import LOOPBACK_HOSTS, Settings, load_settings
 from sccm_mcp.context import AppContext
 from sccm_mcp.errors import ConfigError
 from sccm_mcp.safety.audit import AuditLog
@@ -28,7 +31,7 @@ from sccm_mcp.safety.tiers import Tier, enabled_tiers
 from sccm_mcp.sites import load_sites
 from sccm_mcp.tools import destructive, read, write
 
-Registrar = Callable[[FastMCP[Any], AppContext], None]
+Registrar = Callable[[MCPServer[Any], AppContext], None]
 
 DEFAULT_REGISTRARS: Mapping[Tier, Registrar] = {
     Tier.READ: read.register,
@@ -103,17 +106,39 @@ def build_contexts(settings: Settings) -> AppContext:
 log = logging.getLogger("sccm_mcp")
 
 
+class SccmServer(MCPServer[Any]):
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
+    ) -> CallToolResult | InputRequiredResult:
+        # The spec wants a protocol error for an unknown tool; the SDK returns a tool result.
+        if self._tool_manager.get_tool(name) is None:
+            raise MCPError(INVALID_PARAMS, f"Unknown tool: {name[:128]}")
+        return await super().call_tool(name, arguments, context)
+
+
+def http_options(settings: Settings) -> dict[str, Any]:
+    """Keyword arguments for ``run(transport="streamable-http")``."""
+    options: dict[str, Any] = {"host": settings.http_host, "port": settings.http_port}
+    if settings.http_host not in LOOPBACK_HOSTS:
+        # The SDK protects loopback binds only. Requests without Origin (non-browser clients)
+        # pass; Host is left to the reverse proxy that remote mode requires.
+        options["transport_security"] = TransportSecuritySettings(
+            validate_host=False, allowed_origins=settings.http_allowed_origins
+        )
+    return options
+
+
 def build_server(
     settings: Settings,
     *,
     ctx: AppContext | None = None,
     registrars: Mapping[Tier, Registrar] | None = None,
-) -> FastMCP[Any]:
+) -> MCPServer[Any]:
     ctx = ctx or build_contexts(settings)
     regs = registrars or DEFAULT_REGISTRARS
 
     @asynccontextmanager
-    async def lifespan(_: FastMCP[Any]) -> AsyncIterator[AppContext]:
+    async def lifespan(_: MCPServer[Any]) -> AsyncIterator[AppContext]:
         try:
             yield ctx
         finally:
@@ -122,12 +147,11 @@ def build_server(
                 if site.write_client is not None:
                     await site.write_client.aclose()
 
-    mcp = FastMCP(
+    mcp = SccmServer(
         "sccm-mcp",
+        version=__version__,
         instructions=(DEMO_NOTE + INSTRUCTIONS) if settings.demo else INSTRUCTIONS,
         lifespan=lifespan,
-        host=settings.http_host,
-        port=settings.http_port,
         log_level=settings.log_level,
     )
     pool = list(ctx.sites.values()) or [ctx]
@@ -163,7 +187,7 @@ def _check_tool_filters(
             "disabled_tools": [],
         }
     )
-    scratch: FastMCP[Any] = FastMCP("catalogue")
+    scratch: MCPServer[Any] = MCPServer("catalogue")
     for tier in (Tier.READ, Tier.WRITE, Tier.DESTRUCTIVE):
         regs[tier](scratch, dataclasses.replace(ctx, settings=everything))
     known = {t.name for t in scratch._tool_manager.list_tools()}
@@ -174,10 +198,10 @@ def _check_tool_filters(
         )
 
 
-def _forbid_unknown_arguments(mcp: FastMCP[Any]) -> None:
+def _forbid_unknown_arguments(mcp: MCPServer[Any]) -> None:
     """Make tool schemas strict: unknown arguments are rejected instead of silently dropped.
 
-    Uses FastMCP's tool manager (private API; the SDK is pinned to <2 and a test guards this).
+    Uses the SDK's tool manager (private API; the SDK is pinned to <3 and a test guards this).
     """
     for tool in mcp._tool_manager.list_tools():
         model = tool.fn_metadata.arg_model
@@ -218,7 +242,11 @@ def main(argv: list[str] | None = None) -> None:
         )
     if settings.enable_unverified:
         log.warning("UNVERIFIED tools are enabled (SCCM_MCP_ENABLE_UNVERIFIED=true).")
-    build_server(settings).run(transport=settings.transport)
+    server = build_server(settings)
+    if settings.transport == "streamable-http":
+        server.run(transport="streamable-http", **http_options(settings))
+    else:
+        server.run(transport="stdio")
 
 
 if __name__ == "__main__":

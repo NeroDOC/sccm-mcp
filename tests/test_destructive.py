@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 import respx
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 from sccm_mcp.server import build_context, build_server
 from tests.conftest import DEVICE, call, make_settings
@@ -115,7 +115,7 @@ async def test_tools_hidden_without_destructive_tier(api: respx.MockRouter) -> N
     tools = {t.name: t for t in await build_server(s, ctx=build_context(s)).list_tools()}
     assert "delete_devices" in tools
     hint = tools["delete_devices"].annotations
-    assert hint and hint.destructiveHint is True and hint.readOnlyHint is False
+    assert hint and hint.destructive_hint is True and hint.read_only_hint is False
 
 
 async def test_delete_by_device_name_shows_names(tmp_path: Path, api: respx.MockRouter) -> None:

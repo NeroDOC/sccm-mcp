@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
 from sccm_mcp.context import AppContext
@@ -104,7 +104,7 @@ ArticleId = Annotated[
 UpdateFilter = Literal["required", "installed", "not_required", "unknown", "all"]
 
 
-def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
+def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
     @register_tool(mcp, ctx, name="list_sites", title="List sites", annotations=READ_ONLY)
     async def list_sites() -> list[SiteRef]:
         """List the configured ConfigMgr sites (profiles). Pass a name as `site` to other tools."""

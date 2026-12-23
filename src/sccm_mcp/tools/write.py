@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
@@ -63,7 +63,7 @@ IncludeSub = Annotated[
 ]
 
 
-def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
+def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
     async def members(
         op_cls: type[Membership],
         collection_id: str,
@@ -83,7 +83,10 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         name="add_collection_members",
         title="Add devices to a collection",
         annotations=ToolAnnotations(
-            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
         ),
     )
     async def add_collection_members(
@@ -104,7 +107,7 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         name="remove_collection_members",
         title="Remove devices from a collection",
         annotations=ToolAnnotations(
-            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
+            read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
         ),
     )
     async def remove_collection_members(
@@ -125,7 +128,10 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         name="refresh_collection",
         title="Refresh a collection",
         annotations=ToolAnnotations(
-            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
         ),
     )
     async def refresh_collection(
@@ -145,7 +151,10 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         name="create_collection",
         title="Create a device collection",
         annotations=ToolAnnotations(
-            readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=False,
+            open_world_hint=False,
         ),
         verified=False,  # POST accepted by a live site, but no account with Create rights yet
     )

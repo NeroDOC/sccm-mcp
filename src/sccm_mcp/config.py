@@ -25,6 +25,9 @@ def _split_csv(value: object) -> object:
     return value
 
 
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SCCM_MCP_", extra="ignore", frozen=True)
 
@@ -66,6 +69,8 @@ class Settings(BaseSettings):
     enabled_tools: Annotated[list[str], NoDecode] = Field(default_factory=list)
     disabled_tools: Annotated[list[str], NoDecode] = Field(default_factory=list)
     write_rate_per_minute: int = Field(30, ge=1, le=600)
+    # Every tool call, reads included.
+    call_rate_per_minute: int = Field(120, ge=1, le=6000)
     max_concurrent_writes: int = Field(2, ge=1, le=10)
 
     # --- logging / audit ---
@@ -77,12 +82,15 @@ class Settings(BaseSettings):
     http_host: str = "127.0.0.1"
     http_port: int = Field(8000, ge=1, le=65535)
     allow_remote_http: bool = False
+    # Browser origins accepted on a non-loopback bind, e.g. https://mcp.example.com
+    http_allowed_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     _split_ids = field_validator(
         "allowed_collection_ids",
         "allowed_collection_prefixes",
         "enabled_tools",
         "disabled_tools",
+        "http_allowed_origins",
         mode="before",
     )(_split_csv)
 
@@ -135,7 +143,7 @@ class Settings(BaseSettings):
             raise ValueError("default_page_size must not exceed max_page_size")
         if (self.username is None) != (self.password is None):
             raise ValueError("SCCM_MCP_USERNAME and SCCM_MCP_PASSWORD must be set together")
-        loopback = self.http_host in {"127.0.0.1", "localhost", "::1"}
+        loopback = self.http_host in LOOPBACK_HOSTS
         if self.transport == "streamable-http" and not self.allow_remote_http and not loopback:
             raise ValueError(
                 "streamable-http has no built-in authentication; binding to a non-loopback "

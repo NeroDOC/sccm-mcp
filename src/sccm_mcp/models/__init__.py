@@ -16,6 +16,14 @@ def _trunc(v: Any) -> Any:
     return v
 
 
+def _trunc_deep(v: Any) -> Any:
+    if isinstance(v, dict):
+        return {k: _trunc_deep(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_trunc_deep(x) for x in v]
+    return _trunc(v)
+
+
 def _trunc_list(v: Any) -> Any:
     if isinstance(v, list):
         return [_trunc(x) for x in v[:20]]
@@ -24,6 +32,9 @@ def _trunc_list(v: Any) -> Any:
 
 Str = Annotated[str | None, BeforeValidator(_trunc)]
 StrList = Annotated[list[str] | None, BeforeValidator(_trunc_list)]
+# the same cut for required values
+Text = Annotated[str, BeforeValidator(_trunc)]
+TextList = Annotated[list[str], BeforeValidator(_trunc_list)]
 
 
 class _Model(BaseModel):
@@ -576,9 +587,9 @@ class DeviceBatch(BaseModel):
 
 
 class SoftwareDifference(BaseModel):
-    name: str
-    first: list[str]
-    second: list[str]
+    name: Text
+    first: TextList
+    second: TextList
 
 
 class DeviceComparison(BaseModel):
@@ -622,7 +633,7 @@ class Deadline(BaseModel):
     assignment_id: int | None = None
     name: Str = None
     collection_id: Str = None
-    deadline: str
+    deadline: Text
 
 
 class Deadlines(BaseModel):
@@ -632,7 +643,9 @@ class Deadlines(BaseModel):
 
 
 class AuditEntries(BaseModel):
-    entries: list[dict[str, Any]] = Field(description="Newest first")
+    entries: list[Annotated[dict[str, Any], BeforeValidator(_trunc_deep)]] = Field(
+        description="Newest first"
+    )
     truncated: bool = Field(description="True if older entries exist")
     notice: str | None = None
 
@@ -648,14 +661,14 @@ class DeviceDeployments(BaseModel):
 
 
 class TimelineEvent(BaseModel):
-    time: str
-    event: str
-    detail: str | None = None
+    time: Text
+    event: Text
+    detail: Str = None
 
 
 class DeviceTimeline(BaseModel):
     resource_id: int
-    name: str | None = None
+    name: Str = None
     events: list[TimelineEvent] = Field(description="Newest first")
     truncated: bool
     unavailable: list[str] = Field(description="Sources that could not be read")
