@@ -629,6 +629,87 @@ BASELINE_NAME = Entity(
         }
     ),
 )
+CI_RELATION = Entity(
+    "wmi/SMS_CIRelation",
+    frozenset(
+        {
+            "RelationType",
+            "FromCIID",
+            "ToCIID",
+        }
+    ),
+)
+DEPLOYMENT_TYPE = Entity(
+    "wmi/SMS_DeploymentType",
+    frozenset(
+        {
+            "CI_ID",
+            "LocalizedDisplayName",
+            "Technology",
+            "PriorityInLatestApp",
+            "IsLatest",
+            "IsEnabled",
+            "IsExpired",
+            "DateLastModified",
+        }
+    ),
+)
+SERVICE = Entity(
+    "wmi/SMS_G_System_SERVICE",
+    frozenset(
+        {
+            "ResourceID",
+            "Name",
+            "DisplayName",
+            "StartMode",
+            "Status",
+            "StartName",
+            "ServiceType",
+        }
+    ),
+)
+USER_PROFILE = Entity(
+    "wmi/SMS_G_System_USER_PROFILE",
+    frozenset(
+        {
+            "ResourceID",
+            "SID",
+            "LocalPath",
+            "Special",
+            "RoamingConfigured",
+            "HealthStatus",
+        }
+    ),
+)
+DEFENDER = Entity(
+    "wmi/SMS_G_System_AntimalwareHealthStatus",
+    frozenset(
+        {
+            "ResourceID",
+            "Enabled",
+            "AntivirusEnabled",
+            "AntispywareEnabled",
+            "RtpEnabled",
+            "BehaviorMonitorEnabled",
+            "AntivirusSignatureVersion",
+            "AntivirusSignatureAge",
+            "AntivirusSignatureUpdateDateTime",
+            "EngineVersion",
+            "LastQuickScanAge",
+            "LastFullScanAge",
+        }
+    ),
+)
+BITLOCKER = Entity(
+    "wmi/SMS_G_System_ENCRYPTABLE_VOLUME",
+    frozenset(
+        {
+            "ResourceID",
+            "DeviceID",
+            "ProtectionStatus",
+        }
+    ),
+)
 AUTO_DEPLOYMENT = Entity(
     "wmi/SMS_AutoDeployment",
     frozenset(

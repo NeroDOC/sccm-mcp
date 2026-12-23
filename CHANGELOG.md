@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.26.0] - 2026-12-23
+
+### Added
+- Eight read tools: `list_deployment_types`, `get_application_dependencies`,
+  `get_collection_variables` (names only, never values), `get_device_services`,
+  `get_device_profiles`, `get_device_defender`, `get_device_bitlocker` and `get_user_devices`.
+
 ## [0.25.0] - 2026-12-23
 
 ### Added
