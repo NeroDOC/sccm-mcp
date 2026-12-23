@@ -198,6 +198,21 @@ class Deployment(_Model):
     in_progress: int | None = Field(None, validation_alias="NumberInProgress")
 
 
+class DeploymentDetail(Deployment):
+    intent: int | None = Field(
+        None, validation_alias="DeploymentIntent", description="1=required, 2=available"
+    )
+    enforcement_deadline: Str = Field(None, validation_alias="EnforcementDeadline")
+    enabled: bool | None = Field(None, validation_alias="Enabled")
+    created: Str = Field(None, validation_alias="CreationTime")
+    modified: Str = Field(None, validation_alias="ModificationTime")
+    summarized: Str = Field(
+        None, validation_alias="SummarizationTime", description="When the counts were computed"
+    )
+    unknown: int | None = Field(None, validation_alias="NumberUnknown")
+    other: int | None = Field(None, validation_alias="NumberOther")
+
+
 class PrimaryUser(_Model):
     user_name: Str = None  # DOMAIN\user
 
@@ -364,6 +379,25 @@ class SoftwareUpdate(_Model):
     installed: int | None = Field(None, validation_alias="NumPresent")
     unknown: int | None = Field(None, validation_alias="NumUnknown")
     total: int | None = Field(None, validation_alias="NumTotal")
+
+
+class SoftwareUpdateDetail(SoftwareUpdate):
+    description: Str = Field(None, validation_alias="LocalizedDescription")
+    url: Str = Field(None, validation_alias="LocalizedInformativeURL")
+    custom_severity: int | None = Field(None, validation_alias="CustomSeverity")
+    date_revised: Str = Field(None, validation_alias="DateRevised")
+    percent_compliant: float | None = Field(None, validation_alias="PercentCompliant")
+    not_applicable: int | None = Field(None, validation_alias="NumNotApplicable")
+    max_run_seconds: int | None = Field(None, validation_alias="MaxExecutionTime")
+    content_downloaded: bool | None = Field(None, validation_alias="IsContentProvisioned")
+    is_superseded: bool | None = Field(None, validation_alias="IsSuperseded")
+    is_expired: bool | None = Field(None, validation_alias="IsExpired")
+
+
+class NoncompliantDevice(_Model):
+    device_id: int | None = Field(None, validation_alias="MachineID")
+    device_name: Str = None
+    last_checked: Str = Field(None, validation_alias="LastStatusCheckTime")
 
 
 class UpdateGroup(_Model):
