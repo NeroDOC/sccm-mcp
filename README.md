@@ -19,7 +19,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 85 tools (83 verified, 2 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
+| `read` | default | 93 tools (91 verified, 2 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
 
@@ -49,7 +49,7 @@ uvx sccm-mcp --demo     # explicit
 ```
 Giving only part of a connection (for example a username without `SCCM_MCP_SERVER`) is still an
 error, and `SCCM_MCP_DEMO=false` makes a missing server an error again.
-All tiers are on in demo mode (read, write, destructive and the unverified tools: all 90 tools),
+All tiers are on in demo mode (read, write, destructive and the unverified tools: all 98 tools),
 because nothing real can change. Set `SCCM_MCP_ENABLE_WRITE=false` (and the other two) to switch a
 tier off again. Demo data is not realistic ConfigMgr
 output and nothing proves a tool works on a real site; see the tool reference for what was verified.
@@ -279,6 +279,11 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `find_devices_by_serial`, `find_devices_by_ip`, `find_devices_by_model` | hardware inventory classes | "Which device has serial X / IP 10.0.0.5 / is a Latitude?" |
 | `hardware_model_report`, `software_version_report` | `SMS_G_System_COMPUTER_SYSTEM`, `SMS_G_System_INSTALLED_SOFTWARE` | "How many of each model? Which Chrome versions are in use?" |
 | `find_devices_without_software`, `find_devices_without_tpm` | inventory compared with `SMS_CombinedDeviceResources` | "Which PCs lack the antivirus / a TPM?" |
+| `list_deployment_types`, `get_application_dependencies` | `wmi/SMS_DeploymentType`, `wmi/SMS_CIRelation` | "What does this application depend on, and what did it replace?" |
+| `get_collection_variables` | `wmi/SMS_CollectionSettings` | "Which variables does this collection set?" (names only) |
+| `get_device_services`, `get_device_profiles` | `SMS_G_System_SERVICE`, `SMS_G_System_USER_PROFILE` | "Is the spooler running? Whose profiles are on it?" |
+| `get_device_defender`, `get_device_bitlocker` | `SMS_G_System_AntimalwareHealthStatus`, `SMS_G_System_ENCRYPTABLE_VOLUME` | "Are signatures current? Is the disk protected?" |
+| `get_user_devices` | `wmi/SMS_CombinedDeviceResources` | "Which devices does CONTOSO\jdoe use?" |
 | `list_noncompliant_devices` | `wmi/SMS_UpdateComplianceStatus` (filtered by update) | "Which devices are missing this update?" |
 | `get_device_update_compliance` | `wmi/SMS_UpdateComplianceStatus` (always filtered by device) | "Which updates is PC-0001 missing?" |
 | `list_task_sequences` | `wmi/SMS_TaskSequencePackage` | "Which task sequences exist?" (no rows seen on the test sites yet) |
