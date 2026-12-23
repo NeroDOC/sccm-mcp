@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, ClassVar, Generic, TypeVar
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, computed_field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 T = TypeVar("T")
 MAX_STR = 500
@@ -473,13 +473,16 @@ class UserDetail(User):
     sid: Str = Field(None, validation_alias="SID")
     distinguished_name: Str = Field(None, validation_alias="DistinguishedName")
     ou_names: StrList = Field(None, validation_alias="UserOUName")
-    account_control: int | None = Field(None, validation_alias="UserAccountControl", exclude=True)
+    disabled: bool | None = Field(
+        None,
+        validation_alias="UserAccountControl",
+        description="Active Directory account disabled, as of the last discovery",
+    )
 
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def disabled(self) -> bool | None:
-        """Active Directory account disabled, as of the last discovery."""
-        return None if self.account_control is None else bool(self.account_control & 2)
+    @field_validator("disabled", mode="before")
+    @classmethod
+    def _account_disabled_bit(cls, v: Any) -> Any:
+        return v if v is None or isinstance(v, bool) else bool(v & 2)
 
 
 class AutoDeploymentRule(_Model):
