@@ -37,10 +37,12 @@ from sccm_mcp.models import (
     Application,
     AutoDeploymentRule,
     BaselineAssignment,
+    ClientApproval,
     ClientOperation,
     ClientStatus,
     Collection,
     CollectionComparison,
+    CollectionDetail,
     CollectionMember,
     CollectionRelation,
     CollectionRule,
@@ -90,6 +92,8 @@ from sccm_mcp.models import (
     UpdateStatus,
     UpdateSyncStatus,
     User,
+    UserDeployments,
+    UserDetail,
 )
 
 M = TypeVar("M", bound=BaseModel)
@@ -260,6 +264,72 @@ class Reader:
             where.append(Eq("CollectionType", collection_type))
         return await self._query(
             ent.COLLECTION, Collection, where=where, limit=limit, offset=offset
+        )
+
+    async def get_collection_detail(self, collection_id: str) -> CollectionDetail:
+        where: list[Clause] = [Eq("CollectionID", validate_collection_id(collection_id))]
+        page = await self._query(ent.COLLECTION_DETAIL, CollectionDetail, where=where, limit=1)
+        if not page.items:
+            raise NotFoundError(f"No collection {collection_id}.")
+        return page.items[0]
+
+    async def list_unapproved_or_blocked_devices(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> Page[ClientApproval]:
+        where: list[Clause] = [AnyOf((Eq("IsApproved", 0), Eq("IsBlocked", True)))]
+        return await self._query(
+            ent.COMBINED_DEVICE, ClientApproval, where=where, limit=limit, offset=offset
+        )
+
+    async def get_user(
+        self, *, resource_id: int | None = None, name: str | None = None
+    ) -> UserDetail:
+        if (resource_id is None) == (name is None):
+            raise ValidationFailure("Provide exactly one of resource_id or name.")
+        if resource_id is not None:
+            clause = Eq("ResourceId", validate_id(resource_id))
+        else:
+            assert name is not None  # noqa: S101 - narrowed above
+            clause = Eq("UniqueUserName" if "\\" in name else "UserName", name)
+        page = await self._query(ent.USER_DETAIL, UserDetail, where=[clause], limit=2)
+        if not page.items:
+            raise NotFoundError(f"No user {name or resource_id!r}.")
+        if len(page.items) > 1:
+            raise ValidationFailure(f"User name {name!r} is ambiguous; use DOMAIN\\user.")
+        return page.items[0]
+
+    async def _user_collection_ids(self, resource_id: int) -> tuple[list[str], bool]:
+        await self.get_user(resource_id=resource_id)  # a device ID is not a user
+        rows, cut = await self._scan(
+            ent.COLLECTION_MEMBER,
+            ["CollectionID"],
+            where=[Eq("ResourceID", resource_id)],
+        )
+        return sorted({r["CollectionID"] for r in rows if r.get("CollectionID")}), cut
+
+    async def get_user_collections(self, resource_id: int) -> list[Collection]:
+        ids, _cut = await self._user_collection_ids(resource_id)  # 5000 is far above real use
+        out: list[Collection] = []
+        for start in range(0, len(ids), 40):  # keeps the $filter URL short
+            rows, _cut = await self._scan(
+                ent.COLLECTION,
+                sorted(ent.COLLECTION.fields),
+                where=[AnyOf(tuple(Eq("CollectionID", i) for i in ids[start : start + 40]))],
+                cap=40,
+            )
+            out += [Collection.model_validate(r) for r in rows]
+        return out
+
+    async def get_user_deployments(self, resource_id: int) -> UserDeployments:
+        ids, cut = await self._user_collection_ids(resource_id)
+        deployments, truncated = await self._deployments_for(ids)
+        truncated |= cut
+        return UserDeployments(
+            resource_id=resource_id,
+            collections_checked=len(ids),
+            deployments=deployments,
+            truncated=truncated,
+            notice="The list is partial." if truncated else None,
         )
 
     # --- UNVERIFIED reads (gated by SCCM_MCP_ENABLE_UNVERIFIED) ---
@@ -1005,6 +1075,17 @@ class Reader:
         rid = validate_id(resource_id)
         collections = await self.get_device_collections(rid)
         ids = [c.collection_id for c in collections]
+        deployments, truncated = await self._deployments_for(ids)
+        return DeviceDeployments(
+            resource_id=rid,
+            collections_checked=len(ids),
+            deployments=deployments,
+            truncated=truncated,
+            notice="The list is partial." if truncated else None,
+        )
+
+    async def _deployments_for(self, ids: list[str]) -> tuple[list[Deployment], bool]:
+        """Newest first deployments targeted at any of the collections, and whether cut."""
         truncated = len(ids) >= self._s.max_page_size
         found: list[Deployment] = []
         for start in range(0, len(ids), 40):  # keeps the $filter URL short
@@ -1018,13 +1099,7 @@ class Reader:
             found += [Deployment.model_validate(r) for r in rows]
         found.sort(key=lambda d: d.deployment_time or "", reverse=True)
         truncated |= len(found) > self._s.max_page_size
-        return DeviceDeployments(
-            resource_id=rid,
-            collections_checked=len(ids),
-            deployments=found[: self._s.max_page_size],
-            truncated=truncated,
-            notice="The list is partial." if truncated else None,
-        )
+        return found[: self._s.max_page_size], truncated
 
     async def get_device_timeline(
         self, resource_id: int, *, limit: int | None = None

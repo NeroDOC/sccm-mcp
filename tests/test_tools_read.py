@@ -577,7 +577,7 @@ async def test_my_permissions_explains_hidden_objects(api: respx.MockRouter) -> 
     mcp = unverified_server(username="alice@CORP.EXAMPLE.COM", password="x")
     out = await call(mcp, "get_my_permissions")
     assert out["found"] is False and "Administrative Users" in out["notice"]
-    assert "CORP\\alice" in route.calls.last.request.url.params["$filter"]
+    assert r"CORP\\alice" in route.calls.last.request.url.params["$filter"]  # WQL escape
 
 
 async def test_my_permissions_with_rows_and_without_name(api: respx.MockRouter) -> None:

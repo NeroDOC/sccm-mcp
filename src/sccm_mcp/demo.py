@@ -50,6 +50,9 @@ def _device(
         "Obsolete": 0,
         "Decommissioned": 0,
         "PrimaryUser": "contoso\\jdoe",
+        "Domain": "CONTOSO",
+        "IsApproved": 1,
+        "IsBlocked": name == "DEMO-OLD-003",
     }
 
 
@@ -143,8 +146,21 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "IsBuiltIn": False,
                 "FullEvaluationLastRefreshTime": _TS,
             },
+            {
+                "CollectionID": "DEM00012",
+                "Name": "Demo - Staff",
+                "Comment": "Users",
+                "CollectionType": 1,
+                "MemberCount": 1,
+                "LimitToCollectionID": "SMS00002",
+                "IsBuiltIn": False,
+                "FullEvaluationLastRefreshTime": _TS,
+                "RefreshType": 4,
+                "CurrentStatus": 1,
+            },
         ],
         "SMS_FullCollectionMembership": [
+            {"CollectionID": "DEM00012", "ResourceID": 2063000001, "Name": "contoso\\jdoe"},
             {
                 "CollectionID": "DEM00010",
                 "ResourceID": 16777001,
@@ -619,6 +635,11 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
         ],
         "SMS_R_User": [
             {
+                "ResourceId": 2063000001,
+                "SID": "S-1-5-21-1-2-3-1001",
+                "DistinguishedName": "CN=John Doe,OU=Staff,DC=contoso,DC=example,DC=com",
+                "UserOUName": ["CONTOSO.EXAMPLE.COM/STAFF"],
+                "UserAccountControl": 512,
                 "Name": "contoso\\jdoe (John Doe)",
                 "FullUserName": "John Doe",
                 "UserName": "jdoe",
@@ -777,7 +798,7 @@ _FUNC = re.compile(r"(startswith|contains)\((\w+),'([^']*)'\) eq true")
 def _literal(raw: str) -> Any:
     raw = raw.strip()
     if raw.startswith("'"):
-        return raw[1:-1].replace("''", "'")
+        return raw[1:-1].replace("''", "'").replace("\\\\", "\\")
     if raw in ("true", "false"):
         return raw == "true"
     try:
@@ -787,13 +808,17 @@ def _literal(raw: str) -> Any:
 
 
 def _matches(row: dict[str, Any], flt: str) -> bool:
-    if not flt or " or " in flt:
+    if not flt:
         return True
+    if " or " in flt:  # a lone OR group is evaluated; mixed with AND it is not filtered
+        if " and " in flt:
+            return True
+        return any(_matches(row, part) for part in flt.strip("()").split(" or "))
     for term in flt.split(" and "):
         term = term.strip().strip("()")
         if f := _FUNC.fullmatch(term):
             value = str(row.get(f.group(2)) or "").lower()
-            needle = f.group(3).lower()
+            needle = f.group(3).replace("\\\\", "\\").lower()
             if not (value.startswith(needle) if f.group(1) == "startswith" else needle in value):
                 return False
         elif t := _TERM.fullmatch(term):

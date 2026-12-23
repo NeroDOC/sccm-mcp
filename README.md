@@ -19,7 +19,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 44 tools (42 verified, 2 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
+| `read` | default | 63 tools (61 verified, 2 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
 
@@ -49,7 +49,7 @@ uvx sccm-mcp --demo     # explicit
 ```
 Giving only part of a connection (for example a username without `SCCM_MCP_SERVER`) is still an
 error, and `SCCM_MCP_DEMO=false` makes a missing server an error again.
-All tiers are on in demo mode (read, write, destructive and the unverified tools: all 63 tools),
+All tiers are on in demo mode (read, write, destructive and the unverified tools: all 68 tools),
 because nothing real can change. Set `SCCM_MCP_ENABLE_WRITE=false` (and the other two) to switch a
 tier off again. Demo data is not realistic ConfigMgr
 output and nothing proves a tool works on a real site; see the tool reference for what was verified.
@@ -254,6 +254,7 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `search_devices` | `wmi/SMS_R_System?$filter=startswith(Name,...)` | "Find devices starting with PC-01 that have a client." |
 | `get_device_collections` | `v1.0/Device(<id>)/ResourceCollectionMembership` | "Which collections is device 16777219 in?" |
 | `list_collections` | `wmi/SMS_Collection?$filter=...` | "List device collections whose name starts with Test." |
+| `get_collection` | `wmi/SMS_Collection` | "When was ABC00012 last refreshed, and how is it refreshed?" |
 | `get_collection_members` | `wmi/SMS_FullCollectionMembership` | "Which devices are in collection ABC00012?" |
 | `get_client_status` | `wmi/SMS_G_System_CH_ClientSummary` | "Is the client on device 16777219 healthy?" |
 | `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |
@@ -282,6 +283,10 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `get_device_console_usage` | `wmi/SMS_G_System_SYSTEM_CONSOLE_USAGE` | "Who mostly uses PC-0001?" |
 | `get_device_security` | `wmi/SMS_G_System_TPM`, `_ENCRYPTABLE_VOLUME` | "Is the TPM enabled on PC-0001?" |
 | `list_users` | `wmi/SMS_R_User` | "Find users named Ivan." |
+| `get_user` | `wmi/SMS_R_User` | "Show the account CONTOSO\\jdoe. Is it disabled?" |
+| `get_user_collections` | `wmi/SMS_FullCollectionMembership`, `wmi/SMS_Collection` | "Which collections is this user in?" |
+| `get_user_deployments` | user collections and `wmi/SMS_DeploymentSummary` | "What is deployed to this user?" |
+| `list_unapproved_or_blocked_devices` | `wmi/SMS_CombinedDeviceResources` | "Which clients are blocked or not approved?" |
 | `list_auto_deployment_rules` | `wmi/SMS_AutoDeployment` | "Which ADRs failed last run?" |
 | `list_update_deployments` | `wmi/SMS_UpdatesAssignment` | "What update deployments target collection ABC00012?" |
 | `list_application_deployments` | `wmi/SMS_ApplicationAssignment` | "Which apps are required on collection ABC00012?" |

@@ -117,10 +117,37 @@ DEPLOYMENT = Entity(
         }
     ),
 )
+# Single-collection view: the list properties plus the refresh state.
+COLLECTION_DETAIL = Entity(
+    COLLECTION.path,
+    COLLECTION.fields
+    | {
+        "RefreshType",
+        "CurrentStatus",
+        "LastChangeTime",
+        "LastMemberChangeTime",
+        "IncrementalEvaluationLastRefreshTime",
+        "FullEvaluationNextRefreshTime",
+        "IncludeExcludeCollectionsCount",
+        "ObjectPath",
+    },
+)
 # Verified on two live sites: the console's "Primary User(s)" column is PrimaryUser here
 # (comma-separated DOMAIN\user). SMS_UserMachineRelationship returns no rows via AdminService.
 COMBINED_DEVICE = Entity(
-    "wmi/SMS_CombinedDeviceResources", frozenset({"ResourceID", "PrimaryUser"})
+    "wmi/SMS_CombinedDeviceResources",
+    frozenset(
+        {
+            "ResourceID",
+            "PrimaryUser",
+            "Name",
+            "Domain",
+            "IsClient",
+            "IsApproved",
+            "IsBlocked",
+            "LastActiveTime",
+        }
+    ),
 )
 # Verified live: SourceCollectionID is the referenced collection, DependentCollectionID the one whose
 # rule/limit refers to it; RelationshipType 1 = limited to, 2 = include, 3 = exclude.
@@ -396,6 +423,7 @@ USER = Entity(
     "wmi/SMS_R_User",
     frozenset(
         {
+            "ResourceId",
             "Name",
             "FullUserName",
             "UserName",
@@ -406,6 +434,10 @@ USER = Entity(
             "CreationDate",
         }
     ),
+)
+USER_DETAIL = Entity(
+    USER.path,
+    USER.fields | {"SID", "DistinguishedName", "UserOUName", "UserAccountControl"},
 )
 AUTO_DEPLOYMENT = Entity(
     "wmi/SMS_AutoDeployment",
