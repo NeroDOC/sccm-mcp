@@ -439,6 +439,34 @@ USER_DETAIL = Entity(
     USER.path,
     USER.fields | {"SID", "DistinguishedName", "UserOUName", "UserAccountControl"},
 )
+DEPLOYMENT_DETAIL = Entity(
+    DEPLOYMENT.path,
+    DEPLOYMENT.fields
+    | {
+        "DeploymentIntent",
+        "EnforcementDeadline",
+        "Enabled",
+        "CreationTime",
+        "ModificationTime",
+        "SummarizationTime",
+        "NumberUnknown",
+        "NumberOther",
+    },
+)
+SOFTWARE_UPDATE_DETAIL = Entity(
+    SOFTWARE_UPDATE.path,
+    SOFTWARE_UPDATE.fields
+    | {
+        "LocalizedDescription",
+        "LocalizedInformativeURL",
+        "CustomSeverity",
+        "DateRevised",
+        "PercentCompliant",
+        "NumNotApplicable",
+        "MaxExecutionTime",
+        "IsContentProvisioned",
+    },
+)
 AUTO_DEPLOYMENT = Entity(
     "wmi/SMS_AutoDeployment",
     frozenset(

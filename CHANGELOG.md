@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.22.0] - 2026-12-23
+
+### Added
+- Three read tools: `get_deployment` (intent, deadline, counts), `get_software_update` (by CI_ID or
+  KB article) and `list_noncompliant_devices` (devices missing an update).
+- `get_deployment_results` takes `resource_id` to show one device.
+
 ## [0.21.0] - 2026-12-23
 
 ### Added

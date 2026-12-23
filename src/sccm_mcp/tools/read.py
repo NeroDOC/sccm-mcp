@@ -29,6 +29,7 @@ from sccm_mcp.models import (
     ConsoleUsage,
     Deadlines,
     Deployment,
+    DeploymentDetail,
     DeploymentResults,
     Device,
     DeviceBatch,
@@ -45,6 +46,7 @@ from sccm_mcp.models import (
     LowDiskDevice,
     MyPermissions,
     NetworkAdapter,
+    NoncompliantDevice,
     Page,
     PrimaryUser,
     SecurityScope,
@@ -58,6 +60,7 @@ from sccm_mcp.models import (
     SiteSystemStatus,
     SoftwareHit,
     SoftwareUpdate,
+    SoftwareUpdateDetail,
     StaleDevice,
     TaskSequence,
     UpdateCompliance,
@@ -81,6 +84,16 @@ from sccm_mcp.tools.common import (
 
 DeploymentId = Annotated[
     str, Field(description="DeploymentID GUID, e.g. {90115A75-6E9F-40CF-898D-7A17045ABD41}.")
+]
+AnyDeploymentId = Annotated[
+    str,
+    Field(
+        pattern=r"^\{?[0-9A-Za-z-]{8,36}\}?$",
+        description="DeploymentID from list_deployments: a GUID or an ID like ABC20001.",
+    ),
+]
+ArticleRef = Annotated[
+    str, Field(pattern=r"^(?:[Kk][Bb])?\d{4,10}$", description="KB article, e.g. KB5031539.")
 ]
 StatusCode = Annotated[
     int | None, Field(ge=0, le=100, description="Only devices with this raw status code.")
@@ -220,6 +233,39 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
         """Deployments targeted at a user's collections; resource_id comes from get_user."""
         return await ctx.site(site).reader.get_user_deployments(resource_id)
 
+    @register_tool(mcp, ctx, name="get_deployment", title="Get deployment", annotations=READ_ONLY)
+    async def get_deployment(deployment_id: AnyDeploymentId, site: Site = None) -> DeploymentDetail:
+        """One deployment: intent, deadline, state counts and when they were computed."""
+        return await ctx.site(site).reader.get_deployment(deployment_id)
+
+    @register_tool(
+        mcp, ctx, name="get_software_update", title="Get software update", annotations=READ_ONLY
+    )
+    async def get_software_update(
+        update_id: ResourceId | None = None,
+        article_id: ArticleRef | None = None,
+        site: Site = None,
+    ) -> list[SoftwareUpdateDetail]:
+        """Details of an update by update_id (CI_ID) or KB article; one article can have several."""
+        return await ctx.site(site).reader.get_software_update(
+            update_id=update_id, article_id=article_id
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_noncompliant_devices",
+        title="List devices missing an update",
+        annotations=READ_ONLY,
+    )
+    async def list_noncompliant_devices(
+        update_id: ResourceId, limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[NoncompliantDevice]:
+        """Devices that require an update (status 2); update_id comes from list_software_updates."""
+        return await ctx.site(site).reader.list_noncompliant_devices(
+            update_id, limit=limit, offset=offset
+        )
+
     # --- verified live against a real site (rows returned, filters and paging work) ---
     @register_tool(
         mcp,
@@ -297,13 +343,18 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
     async def get_deployment_results(
         deployment_id: DeploymentId,
         status_code: StatusCode = None,
+        resource_id: ResourceId | None = None,
         limit: Limit = None,
         offset: Offset = 0,
         site: Site = None,
     ) -> DeploymentResults:
-        """Per-device results of an application or software update deployment (find the deployment_id with list_deployments). Codes are raw ConfigMgr values; updates also carry a status text. Paginated."""
+        """Per-device results of an application or software update deployment (find the deployment_id with list_deployments). Codes are raw ConfigMgr values; updates also carry a status text and error code. resource_id limits it to one device. Paginated."""
         return await ctx.site(site).reader.get_deployment_results(
-            deployment_id, status_code=status_code, limit=limit, offset=offset
+            deployment_id,
+            status_code=status_code,
+            resource_id=resource_id,
+            limit=limit,
+            offset=offset,
         )
 
     @register_tool(

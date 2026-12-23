@@ -22,7 +22,7 @@ a list (`device_names`).
 
 ## Done
 
-68 tools: 63 read, 4 write, 1 destructive. 65 are verified on the live sites (the 18 newest
+71 tools: 66 read, 4 write, 1 destructive. 68 are verified on the live sites (the 21 newest
 site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
 file and is covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
@@ -36,8 +36,8 @@ file and is covered by tests); 3 are shipped but unverified and hidden behind `S
 | Users | `list_users`, `get_user`, `get_user_collections`, `get_user_deployments` |
 | Collections | `list_collections`, `get_collection` (with the refresh status), `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders` |
 | Applications and packages | `list_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences` |
-| Deployments | `list_deployments`, `list_failed_deployments`, `list_upcoming_deadlines`, `get_deployment_results` |
-| Software updates | `get_device_update_compliance`, `list_software_updates`, `list_update_groups`, `list_update_deployments`, `list_auto_deployment_rules` |
+| Deployments | `list_deployments`, `list_failed_deployments`, `list_upcoming_deadlines`, `get_deployment`, `get_deployment_results` (`resource_id` for one device) |
+| Software updates | `get_device_update_compliance`, `list_software_updates`, `get_software_update`, `list_noncompliant_devices`, `list_update_groups`, `list_update_deployments`, `list_auto_deployment_rules` |
 | Content | `list_distribution_points` |
 | Compliance | `list_configuration_baselines`, `list_baseline_assignments` |
 | Administration | `list_security_scopes`, `list_client_operations` (history with the raw `action_type` code), `get_audit_log` |
@@ -65,7 +65,8 @@ the properties the tools need, not for filter behaviour.
 ### Read
 
 `list_collection_dependencies` was dropped (`get_collection_rules` already returns them), and so
-was `get_collection_refresh_status` (`get_collection` returns it).
+was `get_collection_refresh_status` (`get_collection` returns it) and
+`get_device_deployment_error` (`get_deployment_results` takes `resource_id`).
 
 **1. Documented, needs a new filter or new fields** (highest confidence)
 
@@ -73,8 +74,7 @@ was `get_collection_refresh_status` (`get_collection` returns it).
 |---|---|
 | Devices | `find_devices_by_os_build` (`DeviceOSBuild` is not on the class page) |
 | Applications and packages | `get_application`, `list_superseded_applications`, `get_package`, `get_task_sequence` |
-| Software updates | `get_software_update`, `get_update_group`, `get_compliance_report` (per collection), `list_noncompliant_devices` |
-| Deployments | `get_deployment`, `get_device_deployment_error` |
+| Software updates | `get_update_group` (the test site has no update groups), `get_compliance_report` (per collection) |
 | Compliance | `get_baseline` |
 
 **2. Documented, class not read by this server yet**
