@@ -1110,6 +1110,7 @@ class MaintenanceWindow(_Model):
     )
     enabled: bool | None = Field(None, validation_alias="IsEnabled")
     start_time: Str = Field(None, validation_alias="StartTime")
+    is_gmt: bool | None = Field(None, validation_alias="IsGMT")
     duration_minutes: int | None = Field(None, validation_alias="Duration")
     recurrence_type: int | None = Field(
         None,

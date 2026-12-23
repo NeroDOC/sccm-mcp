@@ -72,7 +72,8 @@ was `get_collection_refresh_status` (`get_collection` returns it) and
 `get_device_deployment_error` (`get_deployment_results` takes `resource_id`).
 
 Nothing left to plan. `get_compliance_report` was dropped: `list_update_deployments` (per
-collection) with `get_deployment` and `get_deployment_results` already reports update compliance.
+collection) with `get_deployment` and `get_deployment_results` already reports compliance for
+updates deployed to a collection (not for every update its devices need).
 
 ### Write
 | Domain | Tools | Documentation |
