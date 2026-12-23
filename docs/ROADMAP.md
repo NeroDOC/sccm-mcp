@@ -34,7 +34,7 @@ file and is covered by tests); 3 are shipped but unverified and hidden behind `S
 | Inventory | `get_device_hardware`, `get_device_software`, `get_device_network`, `get_device_console_usage`, `get_device_security`, `get_device_services`, `get_device_profiles`, `get_device_defender`, `get_device_bitlocker` |
 | Fleet | `get_fleet_summary`, `find_devices_with_software`, `find_devices_by_mac`, `find_devices_by_serial`, `find_devices_by_ip`, `find_devices_by_model`, `find_devices_without_software`, `find_devices_without_tpm`, `software_version_report`, `hardware_model_report`, `list_devices_low_disk`, `list_stale_devices` |
 | Users | `list_users`, `get_user`, `get_user_collections`, `get_user_deployments` |
-| Collections | `list_collections`, `get_collection` (with the refresh status), `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders`, `get_collection_variables` (names only) |
+| Collections | `list_collections`, `get_collection` (with the refresh status and schedule), `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders`, `get_collection_variables` (names only) |
 | Applications and packages | `list_applications`, `get_application`, `list_superseded_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences`, `list_deployment_types`, `get_application_dependencies` |
 | Deployments | `list_deployments`, `list_failed_deployments`, `list_upcoming_deadlines`, `get_deployment`, `get_deployment_results` (`resource_id` for one device) |
 | Software updates | `get_device_update_compliance`, `list_software_updates`, `get_software_update`, `list_noncompliant_devices`, `list_update_groups`, `list_update_deployments`, `list_auto_deployment_rules` |
@@ -108,7 +108,6 @@ Bulk destructive tools must show a preview first and respect `SCCM_MCP_MAX_TARGE
 | `list_boundaries`, `get_device_boundary`, `list_drivers`, `get_device_drivers` | AdminService | `SMS_Boundary`, `SMS_Driver` are HTTP 404 |
 | `get_maintenance_windows`, `get_device_maintenance_windows` | no data | `SMS_CollectionSettings` is readable, but no collection on the test site has a window |
 | `get_device_variables` | no data | `SMS_MachineSettings` is readable, but none of the test site's devices has a variable |
-| collection schedules | other | a lazy property, not verified |
 | `get_task_sequence_steps` | other | `Sequence` is a lazy property; the test sites have no task sequences |
 | `run_cmpivot` (device or collection) | rights | needs a POST (`RunCMPivot`) and the Run CMPivot right |
 

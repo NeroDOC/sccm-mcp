@@ -254,7 +254,7 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `search_devices` | `wmi/SMS_R_System?$filter=startswith(Name,...)` | "Find devices starting with PC-01 that have a client." |
 | `get_device_collections` | `v1.0/Device(<id>)/ResourceCollectionMembership` | "Which collections is device 16777219 in?" |
 | `list_collections` | `wmi/SMS_Collection?$filter=...` | "List device collections whose name starts with Test." |
-| `get_collection` | `wmi/SMS_Collection` | "When was ABC00012 last refreshed, and how is it refreshed?" |
+| `get_collection` | `wmi/SMS_Collection` | "When was ABC00012 last refreshed, and on what schedule?" |
 | `get_collection_members` | `wmi/SMS_FullCollectionMembership` | "Which devices are in collection ABC00012?" |
 | `get_client_status` | `wmi/SMS_G_System_CH_ClientSummary` | "Is the client on device 16777219 healthy?" |
 | `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |

@@ -104,6 +104,7 @@ from sccm_mcp.models import (
     OsBuildDevice,
     Page,
     PrimaryUser,
+    RefreshSchedule,
     RelatedApplication,
     SavedQuery,
     SavedQueryDetail,
@@ -309,7 +310,14 @@ class Reader:
         page = await self._query(ent.COLLECTION_DETAIL, CollectionDetail, where=where, limit=1)
         if not page.items:
             raise NotFoundError(f"No collection {collection_id}.")
-        return page.items[0]
+        detail = page.items[0]
+        if detail.refresh_type in (2, 6):
+            # RefreshSchedule is a lazy property: only the key URL form returns it.
+            cid = validate_collection_id(collection_id)
+            rows = _rows(await self._c.get(f"wmi/SMS_Collection('{cid}')", {}))
+            tokens = (rows[0].get("RefreshSchedule") if rows else None) or []
+            detail.refresh_schedule = [RefreshSchedule.model_validate(t) for t in tokens]
+        return detail
 
     async def list_unapproved_or_blocked_devices(
         self, *, limit: int | None = None, offset: int = 0
