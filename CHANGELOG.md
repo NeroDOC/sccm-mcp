@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.19.1] - 2026-12-23
+
+### Fixed
+- Names with `(`, `)` or `+` (for example "Microsoft Visual C++ 2015 (x64)") were refused as
+  unsupported characters in name searches.
+
 ## [0.19.0] - 2026-12-23
 
 ### Added
