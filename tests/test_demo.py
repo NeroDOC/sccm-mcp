@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from sccm_mcp import demo
 from sccm_mcp.config import Settings
@@ -31,6 +32,11 @@ READ_CALLS: dict[str, dict[str, Any]] = {
     "list_upcoming_deadlines": {},
     "get_audit_log": {},
     "get_site_info": {},
+    "get_collection": {"collection_id": "DEM00010"},
+    "list_unapproved_or_blocked_devices": {},
+    "get_user": {"name": "contoso\\jdoe"},
+    "get_user_collections": {"resource_id": 2063000001},
+    "get_user_deployments": {"resource_id": 2063000001},
     "get_device": {"name": "DEMO-PC-001"},
     "search_devices": {"name": "DEMO"},
     "get_device_collections": DEV,
@@ -103,7 +109,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 63 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 68 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
@@ -115,7 +121,7 @@ async def test_demo_tiers_can_still_be_switched_off() -> None:
     s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 56 and "delete_devices" not in names
+    assert len(names) == 61 and "delete_devices" not in names
 
 
 def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -173,3 +179,27 @@ def test_demo_flag_on_the_command_line(
     )
     main(["--demo"])
     assert started == {"demo": True, "transport": "stdio"}
+
+
+async def test_demo_user_and_approval_reads() -> None:
+    s = demo_settings()
+    mcp = build_server(s, ctx=build_context(s))
+    user = await call(mcp, "get_user", {"name": "jdoe"})
+    assert user["resource_id"] == 2063000001 and user["disabled"] is False
+    assert user["user_name"] == "jdoe"  # inherited from User
+    col = await call(mcp, "get_collection", {"collection_id": "DEM00012"})
+    assert col["name"] == "Demo - Staff" and col["refresh_type"] == 4
+    cols = await call(mcp, "get_user_collections", {"resource_id": 2063000001})
+    assert [c["collection_id"] for c in cols] == ["DEM00012"]
+    blocked = await call(mcp, "list_unapproved_or_blocked_devices", {})
+    assert [d["name"] for d in blocked["items"]] == ["DEMO-OLD-003"]
+    with pytest.raises(ToolError, match="No user"):
+        await call(mcp, "get_user_collections", {"resource_id": 16777001})
+
+
+async def test_names_with_parentheses_and_domain_pass_the_tool_schema() -> None:
+    s = demo_settings()
+    mcp = build_server(s, ctx=build_context(s))
+    await call(mcp, "list_applications", {"name_contains": "Tool (x64) C++"})
+    user = await call(mcp, "get_user", {"name": "contoso\\jdoe"})
+    assert user["user_name"] == "jdoe"

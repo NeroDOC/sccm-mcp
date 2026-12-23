@@ -98,3 +98,7 @@ def test_collection_id() -> None:
     for bad in ("SMS0001", "SMS00001' or 1 eq 1", "sms-0001"):
         with pytest.raises(ValidationFailure):
             validate_collection_id(bad)
+
+
+def test_backslash_is_doubled_for_wql() -> None:
+    assert quote_string("DOM\\user") == "'DOM\\\\user'"
