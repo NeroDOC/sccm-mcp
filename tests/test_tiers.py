@@ -64,6 +64,8 @@ READ_TOOLS = {
     "list_deployment_types",
     "get_application_dependencies",
     "get_collection_variables",
+    "get_update_group",
+    "get_distribution_point",
     "get_device_services",
     "get_device_profiles",
     "get_device_defender",

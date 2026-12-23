@@ -35,6 +35,13 @@ READ_CALLS: dict[str, dict[str, Any]] = {
     "list_deployment_types": {"ci_id": 100},
     "get_application_dependencies": {"ci_id": 100},
     "get_collection_variables": {"collection_id": "DEM00010"},
+    "get_update_group": {"group_id": 7001},
+    "get_distribution_point": {"server_name": "DP01.DEMO.EXAMPLE.COM"},
+    "get_package": {"package_id": "DEM00002"},
+    "get_task_sequence": {"package_id": "DEM00001"},
+    "get_maintenance_windows": {"collection_id": "DEM00010"},
+    "get_device_maintenance_windows": {"resource_id": 16777001},
+    "get_device_variables": {"resource_id": 16777001},
     "get_device_services": {"resource_id": 16777001},
     "get_device_profiles": {"resource_id": 16777001},
     "get_device_defender": {"resource_id": 16777001},
@@ -139,7 +146,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 98 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 105 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
@@ -151,7 +158,7 @@ async def test_demo_tiers_can_still_be_switched_off() -> None:
     s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 91 and "delete_devices" not in names
+    assert len(names) == 93 and "delete_devices" not in names
 
 
 def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -332,3 +339,30 @@ async def test_demo_application_relations_variables_and_user_devices() -> None:
     assert empty["variables"] == []
     assert await call(mcp, "get_user_devices", {"user": "jdoe"})
     assert await call(mcp, "get_user_devices", {"user": "jdo"}) == []
+
+
+async def test_update_group_distribution_point_and_unverified_reads() -> None:
+    s = demo_settings(enable_unverified=True)
+    mcp = build_server(s, ctx=build_context(s))
+    did = "{11111111-2222-3333-4444-555555555555}"
+    group = await call(mcp, "get_update_group", {"deployment_id": did, "limit": 1})
+    assert group["group_id"] == 7001 and group["name"] == "Demo SUG 2026-11"
+    assert [u["ci_id"] for u in group["updates"]["items"]] == [9000]
+    assert group["updates"]["next_offset"] == 1
+    assert group["deployments"][0]["collection_id"] == "DEM00010"
+    dp = await call(mcp, "get_distribution_point", {"server_name": "DP01.DEMO.EXAMPLE.COM"})
+    assert dp["content_items"] == 1
+    package = await call(mcp, "get_package", {"package_id": "DEM00002"})
+    assert package["name"] == "Demo - Tools"
+    sequence = await call(mcp, "get_task_sequence", {"package_id": "DEM00001"})
+    assert sequence["references"] == 1
+    for tool, args in (
+        ("get_maintenance_windows", {"collection_id": "DEM00010"}),
+        ("get_device_maintenance_windows", {"resource_id": 16777001}),
+    ):
+        windows = (await call(mcp, tool, args))["windows"]
+        assert [w["duration_minutes"] for w in windows] == [120]
+    variables = await call(mcp, "get_device_variables", {"resource_id": 16777001})
+    assert variables["variables"] == [{"name": "DemoRole", "is_masked": True}]
+    none = await call(mcp, "get_device_variables", {"resource_id": 16777002})
+    assert none["variables"] == []

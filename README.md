@@ -19,7 +19,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 93 tools (91 verified, 2 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
+| `read` | default | 100 tools (93 verified, 7 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
 
@@ -49,7 +49,7 @@ uvx sccm-mcp --demo     # explicit
 ```
 Giving only part of a connection (for example a username without `SCCM_MCP_SERVER`) is still an
 error, and `SCCM_MCP_DEMO=false` makes a missing server an error again.
-All tiers are on in demo mode (read, write, destructive and the unverified tools: all 98 tools),
+All tiers are on in demo mode (read, write, destructive and the unverified tools: all 105 tools),
 because nothing real can change. Set `SCCM_MCP_ENABLE_WRITE=false` (and the other two) to switch a
 tier off again. Demo data is not realistic ConfigMgr
 output and nothing proves a tool works on a real site; see the tool reference for what was verified.
@@ -119,7 +119,7 @@ All via environment variables (`.env` is for local development only; see `.env.e
 | `SCCM_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Lab only; logs a loud warning |
 | `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write); per-site override in `sites.toml` |
 | `SCCM_MCP_ENABLED_TOOLS` / `_DISABLED_TOOLS` | empty | Comma-separated tool names. Enabled list empty = all tools of the active tiers; disabled always wins; an unknown name stops the server |
-| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose tools that are implemented but not yet verified on a live site (`create_collection`, `get_my_permissions`, `list_administrators`) |
+| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose tools that are implemented but not yet verified on a live site (`create_collection`, `get_my_permissions`, `list_administrators`, `get_package`, `get_task_sequence`, `get_maintenance_windows`, `get_device_maintenance_windows`, `get_device_variables`) |
 | `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write or destructive operation |
 | `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
 | `SCCM_MCP_ALLOWED_COLLECTION_IDS` / `_PREFIXES` | - | Comma-separated allow-lists for modifiable collections |
@@ -256,7 +256,7 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `list_collections` | `wmi/SMS_Collection?$filter=...` | "List device collections whose name starts with Test." |
 | `get_collection` | `wmi/SMS_Collection` | "When was ABC00012 last refreshed, and on what schedule?" |
 | `get_collection_members` | `wmi/SMS_FullCollectionMembership` | "Which devices are in collection ABC00012?" |
-| `get_client_status` | `wmi/SMS_G_System_CH_ClientSummary` | "Is the client on device 16777219 healthy?" |
+| `get_client_status` | `wmi/SMS_G_System_CH_ClientSummary` | "Is the client on device 16777219 healthy, and in which boundary groups?" |
 | `list_applications` | `wmi/SMS_ApplicationLatest` | "List applications whose name contains Office." |
 | `list_deployments` | `wmi/SMS_DeploymentSummary` | "What is deployed to collection ABC00012?" |
 | `get_collection_rules` | `wmi/SMS_Collection('<id>')/CollectionRules`, `wmi/SMS_CollectionDependencies` | "Why is PC-0001 in collection ABC00012, and what else depends on it?" |
@@ -283,6 +283,11 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `get_collection_variables` | `wmi/SMS_CollectionSettings` | "Which variables does this collection set?" (names only) |
 | `get_device_services`, `get_device_profiles` | `SMS_G_System_SERVICE`, `SMS_G_System_USER_PROFILE` | "Is the spooler running? Whose profiles are on it?" |
 | `get_device_defender`, `get_device_bitlocker` | `SMS_G_System_AntimalwareHealthStatus`, `SMS_G_System_ENCRYPTABLE_VOLUME` | "Are signatures current? Is the disk protected?" |
+| `get_update_group` | `wmi/SMS_UpdateGroupAssignment`, `wmi/SMS_CIRelation` | "Which updates are in this deployed update group?" |
+| `get_distribution_point` | `wmi/SMS_SystemResourceList`, `wmi/SMS_DistributionPoint` | "How much content is on this distribution point?" |
+| `get_package`, `get_task_sequence` | `wmi/SMS_Package`, `wmi/SMS_TaskSequencePackage` | **Unverified**. "Show package ABC00012." |
+| `get_maintenance_windows`, `get_device_maintenance_windows` | `wmi/SMS_CollectionSettings` | **Unverified**. "When can this device be changed?" |
+| `get_device_variables` | `wmi/SMS_MachineSettings` | **Unverified**. "Which variables does this device set?" (names only) |
 | `get_user_devices` | `wmi/SMS_CombinedDeviceResources` | "Which devices does CONTOSO\jdoe use?" |
 | `list_noncompliant_devices` | `wmi/SMS_UpdateComplianceStatus` (filtered by update) | "Which devices are missing this update?" |
 | `get_device_update_compliance` | `wmi/SMS_UpdateComplianceStatus` (always filtered by device) | "Which updates is PC-0001 missing?" |
@@ -333,8 +338,8 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `get_my_permissions`, `list_administrators` | `wmi/SMS_Admin` | **Unverified** (needs Read on Administrative Users). Explains empty results caused by security scopes |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 
-All of these except `get_my_permissions` and `list_administrators` were checked against live sites
-(`$metadata` and real rows); the two exceptions are hidden unless `SCCM_MCP_ENABLE_UNVERIFIED=true`.
+Tools not marked **Unverified** were checked against live sites (`$metadata` and real rows); the
+unverified ones are hidden unless `SCCM_MCP_ENABLE_UNVERIFIED=true`.
 `get_primary_users` reads the same value as the console's "Primary User(s)" column (it can hold
 several users).
 

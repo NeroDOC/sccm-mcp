@@ -285,6 +285,7 @@ DEVICE_ACTIVITY = Entity(
             "IsClient",
             "IsActive",
             "LastActiveTime",
+            "BoundaryGroups",
             "LastLogonUser",
             "DeviceOS",
             "DeviceOSBuild",
@@ -871,3 +872,19 @@ INV_VOLUME = Entity(
         }
     ),
 )
+# Deployments of update groups. They stay readable when the group itself is hidden.
+UPDATE_GROUP_ASSIGNMENT = Entity(
+    "wmi/SMS_UpdateGroupAssignment",
+    frozenset(
+        {
+            "AssignedUpdateGroup",
+            "AssignmentName",
+            "AssignmentUniqueID",
+            "TargetCollectionID",
+            "EnforcementDeadline",
+            "Enabled",
+        }
+    ),
+)
+DP_CONTENT = Entity("wmi/SMS_DistributionPoint", frozenset({"PackageID", "ServerNALPath"}))
+COLLECTION_SETTINGS = Entity("wmi/SMS_CollectionSettings", frozenset({"CollectionID"}))

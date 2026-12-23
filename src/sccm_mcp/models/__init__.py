@@ -204,6 +204,7 @@ class ClientStatus(_Model):
     last_ddr: Str = Field(None, validation_alias="LastDDR")
     last_hardware_scan: Str = Field(None, validation_alias="LastHardwareScan")
     last_software_scan: Str = Field(None, validation_alias="LastSoftwareScan")
+    boundary_groups: Str = Field(None, description="Boundary groups the device is in")
 
 
 class Application(_Model):
@@ -1076,3 +1077,51 @@ class UserDevice(_Model):
     resource_id: int | None = Field(None, validation_alias="ResourceID")
     name: Str = Field(None, validation_alias="Name")
     primary_users: Str = Field(None, validation_alias="PrimaryUser")
+
+
+class UpdateGroupDeployment(_Model):
+    deployment_id: Str = Field(None, validation_alias="AssignmentUniqueID")
+    name: Str = Field(None, validation_alias="AssignmentName")
+    collection_id: Str = Field(None, validation_alias="TargetCollectionID")
+    deadline: Str = Field(None, validation_alias="EnforcementDeadline")
+    enabled: bool | None = Field(None, validation_alias="Enabled")
+
+
+class UpdateGroupDetail(BaseModel):
+    group_id: int
+    name: str | None = Field(None, description="Null if this account cannot see the group itself")
+    deployments: list[UpdateGroupDeployment]
+    updates: Page[SoftwareUpdate]
+
+
+class DistributionPointDetail(DistributionPoint):
+    content_items: int | None = Field(None, description="Content objects assigned to this point")
+    notice: str | None = None
+
+
+class MaintenanceWindow(_Model):
+    collection_id: str = ""
+    name: Str = Field(None, validation_alias="Name")
+    description: Str = Field(None, validation_alias="Description")
+    window_type: int | None = Field(
+        None,
+        validation_alias="ServiceWindowType",
+        description="1=all deployments, 4=software updates, 5=task sequences",
+    )
+    enabled: bool | None = Field(None, validation_alias="IsEnabled")
+    start_time: Str = Field(None, validation_alias="StartTime")
+    duration_minutes: int | None = Field(None, validation_alias="Duration")
+    recurrence_type: int | None = Field(
+        None,
+        validation_alias="RecurrenceType",
+        description="1=none, 2=daily, 3=weekly, 4=monthly by weekday, 5=monthly by date",
+    )
+
+
+class MaintenanceWindows(BaseModel):
+    windows: list[MaintenanceWindow]
+
+
+class DeviceVariables(BaseModel):
+    resource_id: int
+    variables: list[CollectionVariable] = Field(description="Names only; values are not returned")
