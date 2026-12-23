@@ -32,6 +32,14 @@ READ_CALLS: dict[str, dict[str, Any]] = {
     "list_upcoming_deadlines": {},
     "get_audit_log": {},
     "get_site_info": {},
+    "list_deployment_types": {"ci_id": 100},
+    "get_application_dependencies": {"ci_id": 100},
+    "get_collection_variables": {"collection_id": "DEM00010"},
+    "get_device_services": {"resource_id": 16777001},
+    "get_device_profiles": {"resource_id": 16777001},
+    "get_device_defender": {"resource_id": 16777001},
+    "get_device_bitlocker": {"resource_id": 16777001},
+    "get_user_devices": {"user": "contoso\\jdoe"},
     "find_devices_by_serial": {"serial": "DEMO-SN-16777001"},
     "find_devices_by_ip": {"address": "10.0.0.1"},
     "find_devices_by_model": {"model": "Laptop"},
@@ -131,7 +139,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 90 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 98 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
@@ -143,7 +151,7 @@ async def test_demo_tiers_can_still_be_switched_off() -> None:
     s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 83 and "delete_devices" not in names
+    assert len(names) == 91 and "delete_devices" not in names
 
 
 def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -299,3 +307,24 @@ async def test_demo_inventory_search_and_reports() -> None:
     every = await call(mcp, "find_devices_without_software", {"product": "Nothing Like This"})
     assert every["total"] == every["checked"]
     assert (await call(mcp, "find_devices_without_tpm", {}))["total"] == 1
+
+
+async def test_demo_application_relations_variables_and_user_devices() -> None:
+    s = demo_settings()
+    mcp = build_server(s, ctx=build_context(s))
+    [dt] = await call(mcp, "list_deployment_types", {"ci_id": 100})
+    assert dt["ci_id"] == 200
+    new = await call(mcp, "get_application_dependencies", {"ci_id": 100})
+    assert [a["ci_id"] for a in new["depends_on"]] == [101]
+    assert [a["ci_id"] for a in new["supersedes"]] == [101]
+    assert new["required_by"] == new["superseded_by"] == []
+    old = await call(mcp, "get_application_dependencies", {"ci_id": 101})
+    assert [a["ci_id"] for a in old["required_by"]] == [100]
+    assert [a["ci_id"] for a in old["superseded_by"]] == [100]
+    variables = await call(mcp, "get_collection_variables", {"collection_id": "DEM00010"})
+    assert [v["is_masked"] for v in variables["variables"]] == [False, True]
+    assert "not-returned" not in str(variables) and "pilot" not in str(variables)
+    empty = await call(mcp, "get_collection_variables", {"collection_id": "DEM00011"})
+    assert empty["variables"] == []
+    assert await call(mcp, "get_user_devices", {"user": "jdoe"})
+    assert await call(mcp, "get_user_devices", {"user": "jdo"}) == []

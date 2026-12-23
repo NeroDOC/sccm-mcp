@@ -22,7 +22,7 @@ a list (`device_names`).
 
 ## Done
 
-90 tools: 85 read, 4 write, 1 destructive. 87 are verified on the live sites (the 40 newest
+98 tools: 93 read, 4 write, 1 destructive. 95 are verified on the live sites (the 48 newest
 site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
 file and is covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
@@ -30,12 +30,12 @@ file and is covered by tests); 3 are shipped but unverified and hidden behind `S
 | Domain | Tools |
 |---|---|
 | Sites and server | `list_sites`, `compare_sites`, `get_site_info`, `get_site_health`, `get_update_sync_status`, `list_site_systems`, `get_site_maintenance_tasks`, `list_component_status`, `list_alerts` |
-| Devices | `get_device`, `get_devices`, `search_devices`, `find_devices_by_os_build`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users`, `list_unapproved_or_blocked_devices` |
-| Inventory | `get_device_hardware`, `get_device_software`, `get_device_network`, `get_device_console_usage`, `get_device_security` |
+| Devices | `get_device`, `get_devices`, `search_devices`, `find_devices_by_os_build`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users`, `list_unapproved_or_blocked_devices`, `get_user_devices` (by primary user) |
+| Inventory | `get_device_hardware`, `get_device_software`, `get_device_network`, `get_device_console_usage`, `get_device_security`, `get_device_services`, `get_device_profiles`, `get_device_defender`, `get_device_bitlocker` |
 | Fleet | `get_fleet_summary`, `find_devices_with_software`, `find_devices_by_mac`, `find_devices_by_serial`, `find_devices_by_ip`, `find_devices_by_model`, `find_devices_without_software`, `find_devices_without_tpm`, `software_version_report`, `hardware_model_report`, `list_devices_low_disk`, `list_stale_devices` |
 | Users | `list_users`, `get_user`, `get_user_collections`, `get_user_deployments` |
-| Collections | `list_collections`, `get_collection` (with the refresh status), `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders` |
-| Applications and packages | `list_applications`, `get_application`, `list_superseded_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences` |
+| Collections | `list_collections`, `get_collection` (with the refresh status), `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders`, `get_collection_variables` (names only) |
+| Applications and packages | `list_applications`, `get_application`, `list_superseded_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences`, `list_deployment_types`, `get_application_dependencies` |
 | Deployments | `list_deployments`, `list_failed_deployments`, `list_upcoming_deadlines`, `get_deployment`, `get_deployment_results` (`resource_id` for one device) |
 | Software updates | `get_device_update_compliance`, `list_software_updates`, `get_software_update`, `list_noncompliant_devices`, `list_update_groups`, `list_update_deployments`, `list_auto_deployment_rules` |
 | Content | `list_distribution_points`, `list_content_status` (also failed content and application content), `get_content_status` |
@@ -99,18 +99,17 @@ Bulk destructive tools must show a preview first and respect `SCCM_MCP_MAX_TARGE
 | `get_script`, `list_scripts`, script results | rights or no data | `SMS_Scripts`, `SMS_ScriptsExecutionStatus` return no rows |
 | `list_boot_images`, `list_os_images`, `list_driver_packages`, `list_programs` | rights or no data | the image, driver package and program classes return no rows |
 | `list_dp_groups`, `list_boundary_groups` | rights or no data | `SMS_DPGroupInfo`, `SMS_BoundaryGroup` return no rows |
-| `get_user_devices` | rights or no data | `SMS_UserMachineRelationship` returns no rows (`get_primary_users` covers one device) |
 | `get_distribution_point` | rights or no data | `SMS_DistributionPointInfo` returns no rows, although content is on three distribution points |
 | `list_update_packages` | rights or no data | `SMS_SoftwareUpdatesPackage` returns no rows |
 | `find_orphaned_content` | other | no clear definition of "orphaned"; `SMS_PackageBaseclass` is HTTP 404 |
 | `get_device_processes` | rights or no data | `SMS_G_System_PROCESS` returns no rows (the class is off in hardware inventory by default) |
 | `list_status_messages` | AdminService | `SMS_StatusMessage` is HTTP 404 |
-| `get_deployment_type`, `get_application_dependencies`, `get_update_group_contents` | AdminService | `SMS_DeploymentType`, `SMS_CIRelation`, `SMS_CIAssignmentToCI` are HTTP 404 |
+| `get_update_group_contents` | rights or no data | `SMS_CIRelation` is readable, but no update groups are visible |
 | `list_boundaries`, `get_device_boundary`, `list_drivers`, `get_device_drivers` | AdminService | `SMS_Boundary`, `SMS_Driver` are HTTP 404 |
-| `get_maintenance_windows`, `get_device_maintenance_windows`, `get_collection_variables`, `get_device_variables`, collection schedules | AdminService | the classes are not in the sites' `$metadata` |
-| `get_device_bitlocker`, `get_device_defender` | AdminService | the classes are not in the sites' `$metadata` |
+| `get_maintenance_windows`, `get_device_maintenance_windows` | no data | `SMS_CollectionSettings` is readable, but no collection on the test site has a window |
+| `get_device_variables` | no data | `SMS_MachineSettings` is readable, but none of the test site's devices has a variable |
+| collection schedules | other | a lazy property, not verified |
 | `get_task_sequence_steps` | other | `Sequence` is a lazy property; the test sites have no task sequences |
-| `get_device_services`, `get_device_profiles` | other | the inventory tables time out without a `ResourceID` filter; the filtered form is not verified |
 | `run_cmpivot` (device or collection) | rights | needs a POST (`RunCMPivot`) and the Run CMPivot right |
 
 ### Write tools
@@ -123,7 +122,7 @@ not probed one by one, so an account with the rights may find further blockers.
 | Devices | `import_computer(s)`, `set_primary_user`, `approve_client(s)`, `block_client(s)`, `unblock_client`, `clear_pxe_flag`, `update_device_description` | - |
 | Client actions | `run_client_action` (policy, inventory, discovery, evaluation), `restart_device`, `wake_device` | operation type codes are undocumented; `list_client_operations` shows raw codes of past operations that may help decode them |
 | Scripts | `run_script`, `create_script`, `approve_script`, `deny_script` | runs code on clients; high impact |
-| Maintenance windows and variables | `create_maintenance_window`, `update_maintenance_window`, `set_maintenance_window_bulk`, `set_device_variable`, `set_collection_variable`, `set_variable_bulk` | classes not in `$metadata` |
+| Maintenance windows and variables | `create_maintenance_window`, `update_maintenance_window`, `set_maintenance_window_bulk`, `set_device_variable`, `set_collection_variable`, `set_variable_bulk` | rights not checked |
 | Deployments | `create_application_deployment`, `create_update_deployment`, `create_task_sequence_deployment`, `create_package_deployment`, `create_phased_deployment`, `deploy_to_collections`, `update_deployment`, `enable_deployment`, `disable_deployment`, `extend_deadlines` | - |
 | Applications and packages | `create_application`, `update_application`, `create_package`, `set_application_supersedence`, `retire_application(s)`, `restore_application` | - |
 | Software updates | `create_update_group`, `update_update_group`, `add_updates_to_group`, `remove_updates_from_group`, `download_updates`, `create_adr`, `update_adr`, `run_adr`, `sync_software_updates` | - |
@@ -142,7 +141,7 @@ Same note on rights. Testing them also needs disposable objects.
 | Applications and packages | `delete_application`, `delete_package`, `delete_task_sequence`, `cleanup_retired_applications` | - |
 | Software updates | `delete_update_group`, `delete_adr`, `expire_update`, `cleanup_expired_updates` | - |
 | Content | `remove_content_from_dp`, `remove_content_from_dp_group`, `cleanup_orphaned_content`, `delete_distribution_point` | - |
-| Maintenance windows and variables | `delete_maintenance_window`, `delete_collection_variable`, `delete_device_variable` | classes not in `$metadata` |
+| Maintenance windows and variables | `delete_maintenance_window`, `delete_collection_variable`, `delete_device_variable` | rights not checked |
 | Other | `delete_script`, `delete_boundary`, `delete_boundary_group`, `delete_baseline`, `delete_configuration_item`, `delete_query`, `delete_folder`, `delete_client_settings`, `delete_alert`, `delete_user` (discovery record) | `SMS_Boundary` is HTTP 404 |
 
 ## Out of scope
