@@ -13,9 +13,11 @@ from sccm_mcp.models import (
     Administrator,
     AppDeployment,
     Application,
+    ApplicationDetail,
     AuditEntries,
     AutoDeploymentRule,
     BaselineAssignment,
+    BaselineDetail,
     ClientApproval,
     ClientOperation,
     ClientStatus,
@@ -47,6 +49,7 @@ from sccm_mcp.models import (
     MyPermissions,
     NetworkAdapter,
     NoncompliantDevice,
+    OsBuildDevice,
     Page,
     PrimaryUser,
     SecurityScope,
@@ -94,6 +97,10 @@ AnyDeploymentId = Annotated[
 ]
 ArticleRef = Annotated[
     str, Field(pattern=r"^(?:[Kk][Bb])?\d{4,10}$", description="KB article, e.g. KB5031539.")
+]
+OsBuild = Annotated[
+    str,
+    Field(pattern=r"^\d{1,6}(\.\d{1,6}){2,3}$", description="OS build, e.g. 10.0.26100."),
 ]
 StatusCode = Annotated[
     int | None, Field(ge=0, le=100, description="Only devices with this raw status code.")
@@ -264,6 +271,46 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
         """Devices that require an update (status 2); update_id comes from list_software_updates."""
         return await ctx.site(site).reader.list_noncompliant_devices(
             update_id, limit=limit, offset=offset
+        )
+
+    @register_tool(mcp, ctx, name="get_application", title="Get application", annotations=READ_ONLY)
+    async def get_application(ci_id: ResourceId, site: Site = None) -> ApplicationDetail:
+        """One application: state and install counts. ci_id comes from list_applications."""
+        return await ctx.site(site).reader.get_application(ci_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_superseded_applications",
+        title="List superseded applications",
+        annotations=READ_ONLY,
+    )
+    async def list_superseded_applications(
+        limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[Application]:
+        """Applications replaced by a newer one; deployments and device counts show what still uses them."""
+        return await ctx.site(site).reader.list_superseded_applications(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp, ctx, name="get_baseline", title="Get configuration baseline", annotations=READ_ONLY
+    )
+    async def get_baseline(ci_id: ResourceId, site: Site = None) -> BaselineDetail:
+        """One configuration baseline with compliance counts; ci_id from list_configuration_baselines."""
+        return await ctx.site(site).reader.get_baseline(ci_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="find_devices_by_os_build",
+        title="Find devices by OS build",
+        annotations=READ_ONLY,
+    )
+    async def find_devices_by_os_build(
+        build: OsBuild, limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[OsBuildDevice]:
+        """Devices on an OS build, e.g. 10.0.26100 (all revisions) or 10.0.26100.1000 (exactly that)."""
+        return await ctx.site(site).reader.find_devices_by_os_build(
+            build, limit=limit, offset=offset
         )
 
     # --- verified live against a real site (rows returned, filters and paging work) ---
