@@ -40,6 +40,7 @@ from sccm_mcp.models import (
     ClientOperation,
     ClientStatus,
     Collection,
+    CollectionComparison,
     CollectionMember,
     CollectionRelation,
     CollectionRule,
@@ -47,14 +48,20 @@ from sccm_mcp.models import (
     ComponentStatus,
     ConfigurationBaseline,
     ConsoleUsage,
+    Deadline,
+    Deadlines,
     Deployment,
     DeploymentResult,
     DeploymentResults,
     Device,
+    DeviceBatch,
+    DeviceComparison,
     DeviceHardware,
     DeviceSecurity,
     Disk,
     DistributionPoint,
+    DuplicateDevice,
+    DuplicateDevices,
     FleetSummary,
     Folder,
     InstalledSoftware,
@@ -68,6 +75,7 @@ from sccm_mcp.models import (
     SiteInfo,
     SitePackage,
     SiteSystemStatus,
+    SoftwareDifference,
     SoftwareHit,
     SoftwareUpdate,
     StaleDevice,
@@ -136,6 +144,32 @@ class Reader:
         if "value" in data:
             data = data["value"][0]
         return model.model_validate(data)
+
+    async def _scan(
+        self,
+        entity: Entity,
+        select: list[str],
+        *,
+        where: list[Clause] | None = None,
+        cap: int = 5000,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """All matching rows up to ``cap`` (pages of 1000) and whether more exist."""
+        rows: list[dict[str, Any]] = []
+        while len(rows) <= cap:
+            top = min(1000, cap + 1 - len(rows))
+            data = await self._c.get(
+                entity.path,
+                build_params(
+                    entity, select=select, where=where, top=top, skip=len(rows), max_top=1000
+                ),
+            )
+            got = _rows(data)
+            rows += got
+            if len(got) < top and "@odata.nextLink" not in data:
+                break
+            if not got:
+                break
+        return rows[:cap], len(rows) > cap
 
     # --- verified-route reads ---
     async def get_site_info(self) -> SiteInfo:
@@ -733,25 +767,10 @@ class Reader:
 
     async def get_fleet_summary(self) -> FleetSummary:
         """Counts by OS, OS build and client version over up to 5000 devices."""
-        cap, page_size = 5000, 1000
-        rows: list[dict[str, Any]] = []
-        while len(rows) < cap:
-            data = await self._c.get(
-                ent.DEVICE_ACTIVITY.path,
-                build_params(
-                    ent.DEVICE_ACTIVITY,
-                    select=["IsClient", "DeviceOS", "DeviceOSBuild", "ClientVersion"],
-                    top=page_size,
-                    skip=len(rows),
-                    max_top=page_size,
-                ),
-            )
-            got = _rows(data)
-            rows += got
-            if len(got) < page_size:
-                break
-        cut = len(rows) >= cap
-        rows = rows[:cap]
+        cap = 5000
+        rows, cut = await self._scan(
+            ent.DEVICE_ACTIVITY, ["IsClient", "DeviceOS", "DeviceOSBuild", "ClientVersion"], cap=cap
+        )
 
         def tally(key: str) -> dict[str, int]:
             out: dict[str, int] = {}
@@ -770,6 +789,209 @@ class Reader:
             by_client_version=tally("ClientVersion"),
             truncated=cut,
             notice=f"Only the first {cap} devices were counted." if cut else None,
+        )
+
+    async def get_devices(self, names: list[str]) -> DeviceBatch:
+        wanted = {n.strip().lower(): n.strip() for n in names if n.strip()}
+        if not 1 <= len(wanted) <= 50:
+            raise ValidationFailure("Provide between 1 and 50 device names.")
+        rows, cut = await self._scan(
+            ent.DEVICE,
+            sorted(ent.DEVICE.fields),
+            where=[AnyOf(tuple(Eq("Name", n) for n in wanted.values()))],
+            cap=self._s.max_page_size,
+        )
+        devices = [Device.model_validate(r) for r in rows]
+        devices = [d for d in devices if (d.name or "").lower() in wanted]
+        found = {(d.name or "").lower() for d in devices}
+        return DeviceBatch(
+            devices=devices,
+            not_found=[n for key, n in wanted.items() if key not in found],
+            notice="Too many records; the list is partial." if cut else None,
+        )
+
+    async def compare_devices(self, first_name: str, second_name: str) -> DeviceComparison:
+        first = await self.get_device(name=first_name)
+        second = await self.get_device(name=second_name)
+        complete = True
+        collections: list[set[str]] = []
+        software: list[dict[str, set[str]]] = []
+        for device in (first, second):
+            member_of = await self.get_device_collections(device.resource_id)
+            complete &= len(member_of) < self._s.max_page_size
+            collections.append({f"{c.collection_id} {c.name}" for c in member_of})
+            rows, cut = await self._scan(
+                ent.INV_SOFTWARE,
+                ["ProductName", "ProductVersion"],
+                where=[Eq("ResourceID", device.resource_id)],
+                cap=2000,
+            )
+            complete &= not cut
+            products: dict[str, set[str]] = {}
+            for row in rows:
+                if row.get("ProductName"):
+                    versions = products.setdefault(str(row["ProductName"]), set())
+                    versions.add(str(row.get("ProductVersion") or ""))
+            software.append(products)
+        a, b = software
+        one, two = first.model_dump(), second.model_dump()
+        only_a, only_b = sorted(a.keys() - b.keys()), sorted(b.keys() - a.keys())
+        changed = [
+            SoftwareDifference(name=n, first=sorted(a[n]), second=sorted(b[n]))
+            for n in sorted(a.keys() & b.keys())
+            if a[n] != b[n]
+        ]
+        notes = []
+        if not (a and b):
+            complete = False
+            notes.append("A device has no software inventory visible.")
+        if max(len(only_a), len(only_b), len(changed)) > 200:
+            complete = False
+            notes.append("Software lists are cut at 200.")
+        if not complete and not notes:
+            notes.append("A collection or software list was cut; differences may be wrong.")
+        return DeviceComparison(
+            first=first,
+            second=second,
+            different_fields=sorted(k for k in one if one[k] != two[k]),
+            collections_only_first=sorted(collections[0] - collections[1]),
+            collections_only_second=sorted(collections[1] - collections[0]),
+            software_only_first=only_a[:200],
+            software_only_second=only_b[:200],
+            software_versions_differ=changed[:200],
+            complete=complete,
+            notice=" ".join(notes) or None,
+        )
+
+    async def find_duplicate_devices(self) -> DuplicateDevices:
+        """Device records sharing a name (case-insensitive)."""
+        cap = 5000
+        fields = ["ResourceID", "Name", "IsClient", "IsActive", "LastActiveTime", "LastLogonUser"]
+        rows, cut = await self._scan(ent.DEVICE_ACTIVITY, fields, cap=cap)
+        by_name: dict[str, list[StaleDevice]] = {}
+        for row in rows:
+            if row.get("Name"):
+                record = StaleDevice.model_validate(row)
+                by_name.setdefault(str(row["Name"]).lower(), []).append(record)
+        groups = [
+            DuplicateDevice(name=records[0].name or key, records=records)
+            for key, records in sorted(by_name.items())
+            if len(records) > 1
+        ]
+        notice = None
+        if cut:
+            notice = f"Only the first {cap} devices were checked."
+        elif len(groups) > self._s.max_page_size:
+            notice = f"Showing {self._s.max_page_size} of {len(groups)} duplicated names."
+        return DuplicateDevices(
+            groups=groups[: self._s.max_page_size],
+            devices_scanned=len(rows),
+            truncated=notice is not None,
+            notice=notice,
+        )
+
+    async def compare_collections(
+        self, first_id: str, second_id: str, *, limit: int | None = None
+    ) -> CollectionComparison:
+        limit = min(limit or self._s.default_page_size, self._s.max_page_size)
+        cap = 5000
+        collections, members = [], []
+        for cid in (first_id, second_id):
+            collections.append(await self.get_collection(cid))
+            rows, cut = await self._scan(
+                ent.COLLECTION_MEMBER,
+                sorted(ent.COLLECTION_MEMBER.fields),
+                where=[Eq("CollectionID", validate_collection_id(cid))],
+                cap=cap,
+            )
+            if cut:  # a diff over a partial list would report false differences
+                raise ValidationFailure(f"Collection {cid} has more than {cap} members.")
+            found = (CollectionMember.model_validate(r) for r in rows)
+            members.append({m.resource_id: m for m in found})
+        a, b = members
+        only_a = [a[i] for i in sorted(a.keys() - b.keys())]
+        only_b = [b[i] for i in sorted(b.keys() - a.keys())]
+        return CollectionComparison(
+            first=collections[0],
+            second=collections[1],
+            in_both=len(a.keys() & b.keys()),
+            only_first_count=len(only_a),
+            only_second_count=len(only_b),
+            only_first=only_a[:limit],
+            only_second=only_b[:limit],
+            notice=(
+                f"Member lists are cut at {limit}; counts are complete."
+                if max(len(only_a), len(only_b)) > limit
+                else None
+            ),
+        )
+
+    async def list_empty_collections(
+        self, *, collection_type: int | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[Collection]:
+        where: list[Clause] = [Eq("MemberCount", 0)]
+        if collection_type is not None:
+            where.append(Eq("CollectionType", collection_type))
+        return await self._query(
+            ent.COLLECTION, Collection, where=where, limit=limit, offset=offset
+        )
+
+    async def list_unused_applications(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> Page[Application]:
+        where: list[Clause] = [Eq("NumberOfDeployments", 0), Eq("IsExpired", False)]
+        return await self._query(
+            ent.APPLICATION, Application, where=where, limit=limit, offset=offset
+        )
+
+    async def list_failed_deployments(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> Page[Deployment]:
+        return await self._query(
+            ent.DEPLOYMENT,
+            Deployment,
+            where=[Gt("NumberErrors", 0)],
+            limit=limit,
+            offset=offset,
+        )
+
+    async def list_upcoming_deadlines(self, days: int = 14) -> Deadlines:
+        if not 1 <= days <= 365:
+            raise ValidationFailure("days must be between 1 and 365.")
+        now = datetime.now(UTC)
+        items: list[Deadline] = []
+        truncated = False
+        for kind, entity in (
+            ("application", ent.APP_DEPLOYMENT),
+            ("software_update", ent.UPDATE_DEPLOYMENT),
+        ):
+            rows, cut = await self._scan(
+                entity,
+                sorted(entity.fields),
+                where=[
+                    Gt("EnforcementDeadline", now),
+                    Lt("EnforcementDeadline", now + timedelta(days=days)),
+                ],
+                cap=1000,
+            )
+            truncated |= cut
+            items += [
+                Deadline(
+                    kind=kind,
+                    assignment_id=r.get("AssignmentID"),
+                    name=r.get("AssignmentName"),
+                    collection_id=r.get("TargetCollectionID"),
+                    deadline=str(r.get("EnforcementDeadline")),
+                )
+                for r in rows
+                if r.get("Enabled") is not False
+            ]
+        items.sort(key=lambda d: d.deadline)
+        truncated |= len(items) > self._s.max_page_size
+        return Deadlines(
+            items=items[: self._s.max_page_size],
+            truncated=truncated,
+            notice="The list is partial; use a smaller number of days." if truncated else None,
         )
 
     async def get_collection(self, collection_id: str) -> Collection:

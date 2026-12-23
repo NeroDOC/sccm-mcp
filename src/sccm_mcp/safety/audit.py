@@ -46,6 +46,35 @@ class AuditLog:
         view._bound = {**self._bound, **fields}
         return view
 
+    def tail(self, limit: int, site: str | None = None) -> tuple[list[dict[str, Any]], bool] | None:
+        """Newest entries from the last 1 MB of the log file and whether older ones exist.
+
+        None when the log goes to stderr.
+        """
+        if self._path is None:
+            return None
+        if not self._path.exists():
+            return [], False
+        with self._path.open("rb") as fh:
+            size = fh.seek(0, 2)
+            start = max(0, size - 1_000_000)
+            fh.seek(start)
+            lines = fh.read().decode("utf-8", errors="replace").splitlines()
+        if start:
+            lines = lines[1:]  # the first line is cut in the middle
+        entries: list[dict[str, Any]] = []
+        for line in reversed(lines):
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict) or (site and entry.get("site") != site):
+                continue
+            if len(entries) == limit:
+                return entries, True
+            entries.append(redact(entry, self._secrets))
+        return entries, start > 0
+
     def record(self, event: str, **fields: Any) -> dict[str, Any]:
         entry = redact(
             {
