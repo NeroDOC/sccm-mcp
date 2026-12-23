@@ -50,7 +50,9 @@ from sccm_mcp.models import (
     DeviceSecurity,
     DeviceService,
     DeviceTimeline,
+    DeviceVariables,
     DistributionPoint,
+    DistributionPointDetail,
     DuplicateDevices,
     EncryptableVolume,
     FleetSummary,
@@ -60,6 +62,7 @@ from sccm_mcp.models import (
     InventoryMatch,
     LowDiskDevice,
     MaintenanceTask,
+    MaintenanceWindows,
     MissingDevices,
     ModelDevice,
     MyPermissions,
@@ -90,6 +93,7 @@ from sccm_mcp.models import (
     UpdateCompliance,
     UpdateDeployment,
     UpdateGroup,
+    UpdateGroupDetail,
     UpdateSyncStatus,
     User,
     UserDeployments,
@@ -129,6 +133,9 @@ ContentId = Annotated[
 ]
 QueryRef = Annotated[
     str, Field(pattern=r"^[A-Za-z0-9]{3,10}$", description="query_id from list_queries.")
+]
+ServerName = Annotated[
+    str, Field(pattern=r"^[A-Za-z0-9.\-]{1,253}$", description="Server name, usually an FQDN.")
 ]
 SerialNumber = Annotated[
     str, Field(min_length=2, max_length=100, description="BIOS serial number, exact.")
@@ -1474,3 +1481,111 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
             except SccmMcpError as exc:
                 snapshots.append(SiteSnapshot(name=name, error=str(exc)))
         return SiteComparison(sites=snapshots)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_update_group",
+        title="Get software update group",
+        annotations=READ_ONLY,
+    )
+    async def get_update_group(
+        group_id: ResourceId | None = None,
+        deployment_id: DeploymentId | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> UpdateGroupDetail:
+        """Updates in a software update group and where it is deployed. Give group_id (from list_update_groups) or deployment_id (from list_update_deployments); the latter works even when the group itself is hidden. Updates are paginated."""
+        return await ctx.site(site).reader.get_update_group(
+            group_id=group_id, deployment_id=deployment_id, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_distribution_point",
+        title="Get distribution point",
+        annotations=READ_ONLY,
+    )
+    async def get_distribution_point(
+        server_name: ServerName,
+        site: Site = None,
+    ) -> DistributionPointDetail:
+        """One distribution point by full server name (from list_distribution_points), with the number of content objects assigned to it."""
+        return await ctx.site(site).reader.get_distribution_point(server_name)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_package",
+        title="Get package",
+        annotations=READ_ONLY,
+        verified=False,  # no such object is visible on the test sites
+    )
+    async def get_package(
+        package_id: ContentId,
+        site: Site = None,
+    ) -> SitePackage:
+        """One legacy package by PackageID (from list_packages)."""
+        return await ctx.site(site).reader.get_package(package_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_task_sequence",
+        title="Get task sequence",
+        annotations=READ_ONLY,
+        verified=False,  # no such object is visible on the test sites
+    )
+    async def get_task_sequence(
+        package_id: ContentId,
+        site: Site = None,
+    ) -> TaskSequence:
+        """One task sequence by PackageID (from list_task_sequences). Steps are not returned."""
+        return await ctx.site(site).reader.get_task_sequence(package_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_maintenance_windows",
+        title="Get collection maintenance windows",
+        annotations=READ_ONLY,
+        verified=False,  # no such object is visible on the test sites
+    )
+    async def get_maintenance_windows(
+        collection_id: CollectionId,
+        site: Site = None,
+    ) -> MaintenanceWindows:
+        """Maintenance windows set on a collection."""
+        return await ctx.site(site).reader.get_maintenance_windows(collection_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_maintenance_windows",
+        title="Get device maintenance windows",
+        annotations=READ_ONLY,
+        verified=False,  # no such object is visible on the test sites
+    )
+    async def get_device_maintenance_windows(
+        resource_id: ResourceId,
+        site: Site = None,
+    ) -> MaintenanceWindows:
+        """Maintenance windows a device gets from all its collections."""
+        return await ctx.site(site).reader.get_device_maintenance_windows(resource_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_variables",
+        title="Get device variables",
+        annotations=READ_ONLY,
+        verified=False,  # no such object is visible on the test sites
+    )
+    async def get_device_variables(
+        resource_id: ResourceId,
+        site: Site = None,
+    ) -> DeviceVariables:
+        """Names of a device's own variables and whether each is masked. Values are never returned."""
+        return await ctx.site(site).reader.get_device_variables(resource_id)
