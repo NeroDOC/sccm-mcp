@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, ClassVar, Generic, TypeVar
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, computed_field, model_validator
 
 T = TypeVar("T")
 MAX_STR = 500
@@ -51,7 +51,7 @@ class _Model(BaseModel):
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         super().__pydantic_init_subclass__(**kwargs)
-        cls._sccm_names = {
+        cls._sccm_names = cls._sccm_names | {  # a subclass keeps its parent's names
             f.validation_alias: n
             for n, f in cls.model_fields.items()
             if isinstance(f.validation_alias, str)
@@ -116,6 +116,39 @@ class Collection(_Model):
     limiting_collection_id: Str = Field(None, validation_alias="LimitToCollectionID")
     is_builtin: bool | None = Field(None, validation_alias="IsBuiltIn")
     last_refresh_time: Str = Field(None, validation_alias="FullEvaluationLastRefreshTime")
+
+
+class CollectionDetail(Collection):
+    refresh_type: int | None = Field(
+        None,
+        validation_alias="RefreshType",
+        description="1=manual, 2=scheduled, 4=incremental, 6=scheduled and incremental",
+    )
+    current_status: int | None = Field(
+        None, validation_alias="CurrentStatus", description="1=ready; other values: not ready"
+    )
+    last_change_time: Str = Field(None, validation_alias="LastChangeTime")
+    last_member_change_time: Str = Field(None, validation_alias="LastMemberChangeTime")
+    last_incremental_refresh_time: Str = Field(
+        None, validation_alias="IncrementalEvaluationLastRefreshTime"
+    )
+    next_full_refresh_time: Str = Field(None, validation_alias="FullEvaluationNextRefreshTime")
+    include_exclude_rules: int | None = Field(
+        None, validation_alias="IncludeExcludeCollectionsCount"
+    )
+    folder: Str = Field(None, validation_alias="ObjectPath")
+
+
+class ClientApproval(_Model):
+    resource_id: int = Field(validation_alias="ResourceID")
+    name: Str = Field(None, validation_alias="Name")
+    domain: Str = Field(None, validation_alias="Domain")
+    is_client: bool | None = Field(None, validation_alias="IsClient")
+    approval: int | None = Field(
+        None, validation_alias="IsApproved", description="0=not approved, 1=approved, 2=n/a"
+    )
+    blocked: bool | None = Field(None, validation_alias="IsBlocked")
+    last_active_time: Str = Field(None, validation_alias="LastActiveTime")
 
 
 class CollectionMember(_Model):
@@ -425,6 +458,7 @@ class MyPermissions(BaseModel):
 
 
 class User(_Model):
+    resource_id: int | None = Field(None, validation_alias="ResourceId")
     name: Str = Field(None, validation_alias="Name")
     full_name: Str = Field(None, validation_alias="FullUserName")
     user_name: Str = Field(None, validation_alias="UserName")
@@ -433,6 +467,19 @@ class User(_Model):
     upn: Str = Field(None, validation_alias="UserPrincipalName")
     domain: Str = Field(None, validation_alias="FullDomainName")
     created: Str = Field(None, validation_alias="CreationDate")
+
+
+class UserDetail(User):
+    sid: Str = Field(None, validation_alias="SID")
+    distinguished_name: Str = Field(None, validation_alias="DistinguishedName")
+    ou_names: StrList = Field(None, validation_alias="UserOUName")
+    account_control: int | None = Field(None, validation_alias="UserAccountControl", exclude=True)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def disabled(self) -> bool | None:
+        """Active Directory account disabled, as of the last discovery."""
+        return None if self.account_control is None else bool(self.account_control & 2)
 
 
 class AutoDeploymentRule(_Model):
@@ -655,6 +702,16 @@ class DeviceDeployments(BaseModel):
     collections_checked: int
     deployments: list[Deployment] = Field(
         description="Deployments targeted at the device's collections (not proof of installation)"
+    )
+    truncated: bool
+    notice: str | None = None
+
+
+class UserDeployments(BaseModel):
+    resource_id: int
+    collections_checked: int
+    deployments: list[Deployment] = Field(
+        description="Deployments targeted at the user's collections (not proof of installation)"
     )
     truncated: bool
     notice: str | None = None

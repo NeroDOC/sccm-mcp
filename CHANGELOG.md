@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.21.0] - 2026-12-23
+
+### Added
+- Five read tools: `get_collection` (with refresh type, status and times), `get_user`,
+  `get_user_collections`, `get_user_deployments` and `list_unapproved_or_blocked_devices`.
+- `list_users` returns `resource_id`.
+
+### Fixed
+- A backslash in a filter value (`DOMAIN\user`) was sent unescaped, which the AdminService answers
+  with HTTP 404; `get_my_permissions` failed for this reason.
+- The 0.20.1 fix for `(`, `)` and `+` did not reach the name parameters of most tools; they accept
+  them now.
+
 ## [0.20.1] - 2026-12-23
 
 ### Fixed

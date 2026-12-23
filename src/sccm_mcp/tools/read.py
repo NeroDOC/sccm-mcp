@@ -16,10 +16,12 @@ from sccm_mcp.models import (
     AuditEntries,
     AutoDeploymentRule,
     BaselineAssignment,
+    ClientApproval,
     ClientOperation,
     ClientStatus,
     Collection,
     CollectionComparison,
+    CollectionDetail,
     CollectionMember,
     CollectionRules,
     ComponentStatus,
@@ -63,6 +65,8 @@ from sccm_mcp.models import (
     UpdateGroup,
     UpdateSyncStatus,
     User,
+    UserDeployments,
+    UserDetail,
 )
 from sccm_mcp.tools.common import (
     READ_ONLY,
@@ -84,6 +88,10 @@ StatusCode = Annotated[
 LogonName = Annotated[
     str | None,
     Field(max_length=128, description="Account as DOMAIN\\user; default: the account in use."),
+]
+UserRef = Annotated[
+    str,
+    Field(max_length=128, pattern=r"^[\w .\-@\\]+$", description="DOMAIN\\user or user name."),
 ]
 FolderType = Annotated[
     int | None,
@@ -168,6 +176,49 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
         return await ctx.site(site).reader.list_collections(
             name_prefix=name_prefix, collection_type=collection_type, limit=limit, offset=offset
         )
+
+    @register_tool(mcp, ctx, name="get_collection", title="Get collection", annotations=READ_ONLY)
+    async def get_collection(collection_id: CollectionId, site: Site = None) -> CollectionDetail:
+        """One collection with its refresh type, status, last and next refresh times and folder."""
+        return await ctx.site(site).reader.get_collection_detail(collection_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_unapproved_or_blocked_devices",
+        title="List unapproved or blocked devices",
+        annotations=READ_ONLY,
+    )
+    async def list_unapproved_or_blocked_devices(
+        limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[ClientApproval]:
+        """Devices whose client is not approved or is blocked in the site. Paginated."""
+        return await ctx.site(site).reader.list_unapproved_or_blocked_devices(
+            limit=limit, offset=offset
+        )
+
+    @register_tool(mcp, ctx, name="get_user", title="Get user", annotations=READ_ONLY)
+    async def get_user(
+        resource_id: ResourceId | None = None,
+        name: UserRef | None = None,
+        site: Site = None,
+    ) -> UserDetail:
+        """Get one discovered user by ResourceID or exact name, DOMAIN\\user or user (one of the two)."""
+        return await ctx.site(site).reader.get_user(resource_id=resource_id, name=name)
+
+    @register_tool(
+        mcp, ctx, name="get_user_collections", title="Get user collections", annotations=READ_ONLY
+    )
+    async def get_user_collections(resource_id: ResourceId, site: Site = None) -> list[Collection]:
+        """Collections a user is a member of; resource_id comes from get_user or list_users."""
+        return await ctx.site(site).reader.get_user_collections(resource_id)
+
+    @register_tool(
+        mcp, ctx, name="get_user_deployments", title="Get user deployments", annotations=READ_ONLY
+    )
+    async def get_user_deployments(resource_id: ResourceId, site: Site = None) -> UserDeployments:
+        """Deployments targeted at a user's collections; resource_id comes from get_user."""
+        return await ctx.site(site).reader.get_user_deployments(resource_id)
 
     # --- verified live against a real site (rows returned, filters and paging work) ---
     @register_tool(

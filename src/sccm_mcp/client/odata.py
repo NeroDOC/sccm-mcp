@@ -40,7 +40,8 @@ def quote_string(value: str) -> str:
             "Value contains unsupported characters; allowed: letters, digits, space, '_', '.', "
             "'-', '@', '{', '}', ':', '\\', '(', ')', '+' (max 128 characters)."
         )
-    return "'" + value.replace("'", "''") + "'"
+    # AdminService reads the literal as WQL, where a backslash escapes: a single one is HTTP 404.
+    return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
 
 
 def render_literal(value: Scalar) -> str:

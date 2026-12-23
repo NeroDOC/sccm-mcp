@@ -22,7 +22,7 @@ a list (`device_names`).
 
 ## Done
 
-63 tools: 58 read, 4 write, 1 destructive. 60 are verified on the live sites (the 13 newest
+68 tools: 63 read, 4 write, 1 destructive. 65 are verified on the live sites (the 13 newest
 site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
 file and is covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
@@ -30,11 +30,11 @@ file and is covered by tests); 3 are shipped but unverified and hidden behind `S
 | Domain | Tools |
 |---|---|
 | Sites and server | `list_sites`, `compare_sites`, `get_site_info`, `get_site_health`, `get_update_sync_status`, `list_site_systems`, `list_component_status`, `list_alerts` |
-| Devices | `get_device`, `get_devices`, `search_devices`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users` |
+| Devices | `get_device`, `get_devices`, `search_devices`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users`, `list_unapproved_or_blocked_devices` |
 | Inventory | `get_device_hardware`, `get_device_software`, `get_device_network`, `get_device_console_usage`, `get_device_security` |
 | Fleet | `get_fleet_summary`, `find_devices_with_software`, `find_devices_by_mac`, `list_devices_low_disk`, `list_stale_devices` |
-| Users | `list_users` |
-| Collections | `list_collections`, `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders` |
+| Users | `list_users`, `get_user`, `get_user_collections`, `get_user_deployments` |
+| Collections | `list_collections`, `get_collection` (with the refresh status), `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders` |
 | Applications and packages | `list_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences` |
 | Deployments | `list_deployments`, `list_failed_deployments`, `list_upcoming_deadlines`, `get_deployment_results` |
 | Software updates | `get_device_update_compliance`, `list_software_updates`, `list_update_groups`, `list_update_deployments`, `list_auto_deployment_rules` |
@@ -64,15 +64,14 @@ the properties the tools need, not for filter behaviour.
 
 ### Read
 
-`list_collection_dependencies` was dropped: `get_collection_rules` already returns them.
+`list_collection_dependencies` was dropped (`get_collection_rules` already returns them), and so
+was `get_collection_refresh_status` (`get_collection` returns it).
 
 **1. Documented, needs a new filter or new fields** (highest confidence)
 
 | Domain | Tools |
 |---|---|
-| Devices | `list_unapproved_or_blocked_devices`, `find_devices_by_os_build` (`DeviceOSBuild` is not on the class page) |
-| Users | `get_user`, `get_user_collections`, `get_user_deployments` |
-| Collections | `get_collection`, `get_collection_refresh_status` |
+| Devices | `find_devices_by_os_build` (`DeviceOSBuild` is not on the class page) |
 | Applications and packages | `get_application`, `list_superseded_applications`, `get_package`, `get_task_sequence` |
 | Software updates | `get_software_update`, `get_update_group`, `get_compliance_report` (per collection), `list_noncompliant_devices` |
 | Deployments | `get_deployment`, `get_device_deployment_error` |
