@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.19.0] - 2026-12-23
+
+### Added
+- Five read tools: `get_device_deployments`, `get_device_timeline`, `list_unused_collections`,
+  `get_site_health` and `compare_sites`.
+
+### Fixed
+- `list_component_status` returned one row per component for every tally interval; it now returns
+  the "since 12:00 AM" interval only.
+
 ## [0.18.0] - 2026-12-23
 
 ### Added

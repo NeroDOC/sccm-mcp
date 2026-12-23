@@ -49,7 +49,7 @@ uvx sccm-mcp --demo     # explicit
 ```
 Giving only part of a connection (for example a username without `SCCM_MCP_SERVER`) is still an
 error, and `SCCM_MCP_DEMO=false` makes a missing server an error again.
-All tiers are on in demo mode (read, write, destructive and the unverified tools: all 58 tools),
+All tiers are on in demo mode (read, write, destructive and the unverified tools: all 63 tools),
 because nothing real can change. Set `SCCM_MCP_ENABLE_WRITE=false` (and the other two) to switch a
 tier off again. Demo data is not realistic ConfigMgr
 output and nothing proves a tool works on a real site; see the tool reference for what was verified.
@@ -296,6 +296,11 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `list_failed_deployments` | `wmi/SMS_DeploymentSummary` | "Which deployments report errors?" |
 | `list_upcoming_deadlines` | `wmi/SMS_ApplicationAssignment`, `wmi/SMS_UpdatesAssignment` | "What is enforced in the next 14 days?" |
 | `get_audit_log` | the server's own log file (`SCCM_MCP_AUDIT_LOG_PATH`) | "What was changed through this server today?" |
+| `get_device_deployments` | device collections and `wmi/SMS_DeploymentSummary` | "What is deployed to PC-0001?" |
+| `get_device_timeline` | device record, client health and inventory | "What happened on PC-0001 recently?" |
+| `list_unused_collections` | `wmi/SMS_Collection`, deployments, dependencies, baselines, ADRs | "Which collections does nothing refer to?" |
+| `get_site_health` | component, site system, alert and sync status | "Is the site healthy?" |
+| `compare_sites` | `wmi/SMS_Site` and fleet counts of every site | "How do the sites differ?" |
 | `get_my_permissions`, `list_administrators` | `wmi/SMS_Admin` | **Unverified** (needs Read on Administrative Users). Explains empty results caused by security scopes |
 | `get_primary_users` | `wmi/SMS_CombinedDeviceResources` (`PrimaryUser`) | "Who is the primary user of PC-0001?" |
 

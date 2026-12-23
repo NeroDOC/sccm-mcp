@@ -559,6 +559,7 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
         ],
         "SMS_ComponentSummarizer": [
             {
+                "TallyInterval": "0001128000100008",
                 "ComponentName": "SMS_AD_SYSTEM_DISCOVERY_AGENT",
                 "MachineName": "CM01.DEMO.EXAMPLE.COM",
                 "State": 1,

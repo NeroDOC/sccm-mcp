@@ -22,19 +22,19 @@ a list (`device_names`).
 
 ## Done
 
-58 tools: 53 read, 4 write, 1 destructive. 55 are verified on the live sites (the 8 newest
+63 tools: 58 read, 4 write, 1 destructive. 60 are verified on the live sites (the 13 newest
 site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
 file and is covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
 ### Read
 | Domain | Tools |
 |---|---|
-| Sites and server | `list_sites`, `get_site_info`, `get_update_sync_status`, `list_site_systems`, `list_component_status`, `list_alerts` |
-| Devices | `get_device`, `get_devices`, `search_devices`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_client_status`, `get_primary_users` |
+| Sites and server | `list_sites`, `compare_sites`, `get_site_info`, `get_site_health`, `get_update_sync_status`, `list_site_systems`, `list_component_status`, `list_alerts` |
+| Devices | `get_device`, `get_devices`, `search_devices`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users` |
 | Inventory | `get_device_hardware`, `get_device_software`, `get_device_network`, `get_device_console_usage`, `get_device_security` |
 | Fleet | `get_fleet_summary`, `find_devices_with_software`, `find_devices_by_mac`, `list_devices_low_disk`, `list_stale_devices` |
 | Users | `list_users` |
-| Collections | `list_collections`, `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `compare_collections`, `list_folders` |
+| Collections | `list_collections`, `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders` |
 | Applications and packages | `list_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences` |
 | Deployments | `list_deployments`, `list_failed_deployments`, `list_upcoming_deadlines`, `get_deployment_results` |
 | Software updates | `get_device_update_compliance`, `list_software_updates`, `list_update_groups`, `list_update_deployments`, `list_auto_deployment_rules` |
@@ -64,17 +64,9 @@ the properties the tools need, not for filter behaviour.
 
 ### Read
 
-**1. Documented, data already read by shipped tools** (highest confidence)
-
-| Domain | Tools |
-|---|---|
-| Sites and server | `get_site_health`, `compare_sites` |
-| Devices | `get_device_deployments`, `get_device_timeline` |
-| Collections | `list_unused_collections` |
-
 `list_collection_dependencies` was dropped: `get_collection_rules` already returns them.
 
-**2. Documented, needs a new filter or new fields**
+**1. Documented, needs a new filter or new fields** (highest confidence)
 
 | Domain | Tools |
 |---|---|
@@ -86,7 +78,7 @@ the properties the tools need, not for filter behaviour.
 | Deployments | `get_deployment`, `get_device_deployment_error` |
 | Compliance | `get_baseline` |
 
-**3. Documented, class not read by this server yet**
+**2. Documented, class not read by this server yet**
 
 | Domain | Tools |
 |---|---|
@@ -96,7 +88,7 @@ the properties the tools need, not for filter behaviour.
 | Compliance | `get_device_compliance`, `list_noncompliant_baseline_devices`, `list_configuration_items` (only the base class has a page) |
 | Administration | `get_query`, `list_queries` |
 
-**4. No class reference page** (`SMS_G_System_*` inventory classes follow the site's inventory
+**3. No class reference page** (`SMS_G_System_*` inventory classes follow the site's inventory
 settings; fleet-wide queries on them have timed out before)
 
 | Domain | Tools |

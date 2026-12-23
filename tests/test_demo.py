@@ -16,6 +16,11 @@ COLL = {"collection_id": "DEM00010"}
 
 READ_CALLS: dict[str, dict[str, Any]] = {
     "list_sites": {},
+    "get_device_deployments": DEV,
+    "get_device_timeline": DEV,
+    "list_unused_collections": {},
+    "get_site_health": {},
+    "compare_sites": {},
     "get_devices": {"names": ["DEMO-PC-001", "NOPE"]},
     "compare_devices": {"first_name": "DEMO-PC-001", "second_name": "DEMO-PC-002"},
     "find_duplicate_devices": {},
@@ -96,7 +101,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 58 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 63 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
@@ -108,7 +113,7 @@ async def test_demo_tiers_can_still_be_switched_off() -> None:
     s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 51 and "delete_devices" not in names
+    assert len(names) == 56 and "delete_devices" not in names
 
 
 def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -519,9 +519,12 @@ async def test_site_health_tools(server: Any, api: respx.MockRouter) -> None:
     )
     out = await call(server, "list_component_status")
     assert out["items"][0]["warnings"] == 3
-    assert route.calls.last.request.url.params["$filter"] == "(Errors gt 0 or Warnings gt 0)"
+    assert (
+        route.calls.last.request.url.params["$filter"]
+        == "TallyInterval eq '0001128000100008' and (Errors gt 0 or Warnings gt 0)"
+    )
     await call(server, "list_component_status", {"problems_only": False})
-    assert "$filter" not in route.calls.last.request.url.params
+    assert route.calls.last.request.url.params["$filter"] == "TallyInterval eq '0001128000100008'"
 
 
 async def test_update_groups_sync_dps_packages(server: Any, api: respx.MockRouter) -> None:
