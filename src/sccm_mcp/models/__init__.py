@@ -118,6 +118,36 @@ class Collection(_Model):
     last_refresh_time: Str = Field(None, validation_alias="FullEvaluationLastRefreshTime")
 
 
+class RefreshSchedule(_Model):
+    """One ConfigMgr schedule token. Only the fields of its kind are set."""
+
+    kind: Str = Field(
+        None,
+        validation_alias="@odata.type",
+        description="RecurInterval, RecurWeekly, RecurMonthlyByDate, RecurMonthlyByWeekday "
+        "or NonRecurring",
+    )
+    start_time: Str = Field(None, validation_alias="StartTime")
+    is_gmt: bool | None = Field(None, validation_alias="IsGMT")
+    day_span: int | None = Field(None, validation_alias="DaySpan", description="Every N days")
+    hour_span: int | None = Field(None, validation_alias="HourSpan", description="Every N hours")
+    minute_span: int | None = Field(
+        None, validation_alias="MinuteSpan", description="Every N minutes"
+    )
+    day_of_week: int | None = Field(None, validation_alias="Day", description="1=Sunday")
+    week_order: int | None = Field(
+        None, validation_alias="WeekOrder", description="0=last, 1=first ... 4=fourth"
+    )
+    month_day: int | None = Field(None, validation_alias="MonthDay", description="0=last day")
+    every_n_weeks: int | None = Field(None, validation_alias="ForNumberOfWeeks")
+    every_n_months: int | None = Field(None, validation_alias="ForNumberOfMonths")
+
+    @field_validator("kind")
+    @classmethod
+    def _short_kind(cls, value: str | None) -> str | None:
+        return value.rpartition("SMS_ST_")[2] if value else value
+
+
 class CollectionDetail(Collection):
     refresh_type: int | None = Field(
         None,
@@ -137,6 +167,9 @@ class CollectionDetail(Collection):
         None, validation_alias="IncludeExcludeCollectionsCount"
     )
     folder: Str = Field(None, validation_alias="ObjectPath")
+    refresh_schedule: list[RefreshSchedule] | None = Field(
+        None, description="Full refresh schedule; null unless refresh_type is 2 or 6"
+    )
 
 
 class ClientApproval(_Model):
