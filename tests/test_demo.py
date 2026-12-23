@@ -32,6 +32,13 @@ READ_CALLS: dict[str, dict[str, Any]] = {
     "list_upcoming_deadlines": {},
     "get_audit_log": {},
     "get_site_info": {},
+    "find_devices_by_serial": {"serial": "DEMO-SN-16777001"},
+    "find_devices_by_ip": {"address": "10.0.0.1"},
+    "find_devices_by_model": {"model": "Laptop"},
+    "hardware_model_report": {},
+    "software_version_report": {"product": "Office"},
+    "find_devices_without_software": {"product": "Nothing Like This"},
+    "find_devices_without_tpm": {},
     "get_site_maintenance_tasks": {},
     "list_content_status": {},
     "get_content_status": {"package_id": "DEM00100"},
@@ -124,7 +131,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 83 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 90 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
@@ -136,7 +143,7 @@ async def test_demo_tiers_can_still_be_switched_off() -> None:
     s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 76 and "delete_devices" not in names
+    assert len(names) == 83 and "delete_devices" not in names
 
 
 def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -274,3 +281,21 @@ async def test_demo_content_compliance_and_queries() -> None:
     assert (await call(mcp, "get_query", {"query_id": "DEM00001"}))["expression"]
     listed = await call(mcp, "list_queries", {})
     assert "expression" not in listed["items"][0]
+
+
+async def test_demo_inventory_search_and_reports() -> None:
+    s = demo_settings()
+    mcp = build_server(s, ctx=build_context(s))
+    [hit] = (await call(mcp, "find_devices_by_serial", {"serial": "DEMO-SN-16777001"}))["items"]
+    assert hit["device_name"] == "DEMO-PC-001"
+    one = await call(mcp, "find_devices_by_ip", {"address": f"10.0.0.{16777001 % 250}"})
+    assert [h["resource_id"] for h in one] == [16777001]
+    hardware = await call(mcp, "hardware_model_report", {})
+    assert hardware["models"][0]["devices"] == hardware["devices"] > 1
+    office = await call(mcp, "software_version_report", {"product": "Office"})
+    assert [v["version"] for v in office["versions"]] == ["16.0.1"]
+    none = await call(mcp, "find_devices_without_software", {"product": "Office"})
+    assert none["total"] == 0 and none["checked"] > 1
+    every = await call(mcp, "find_devices_without_software", {"product": "Nothing Like This"})
+    assert every["total"] == every["checked"]
+    assert (await call(mcp, "find_devices_without_tpm", {}))["total"] == 1

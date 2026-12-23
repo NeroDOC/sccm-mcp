@@ -911,3 +911,58 @@ class SavedQuery(_Model):
 
 class SavedQueryDetail(SavedQuery):
     expression: Str = Field(None, validation_alias="Expression", description="WQL, not executed")
+
+
+class InventoryMatch(BaseModel):
+    resource_id: int
+    device_name: str | None = None
+    value: str = Field(description="The inventory value that matched")
+
+
+class SerialDevice(_Model):
+    resource_id: int | None = Field(None, validation_alias="ResourceID")
+    device_name: Str = None
+    serial: Str = Field(None, validation_alias="SerialNumber")
+
+
+class ModelDevice(_Model):
+    resource_id: int | None = Field(None, validation_alias="ResourceID")
+    device_name: Str = None
+    manufacturer: Str = Field(None, validation_alias="Manufacturer")
+    model: Str = Field(None, validation_alias="Model")
+
+
+class ModelCount(BaseModel):
+    manufacturer: str | None
+    model: str | None
+    devices: int
+
+
+class HardwareModelReport(BaseModel):
+    models: list[ModelCount]
+    devices: int = Field(description="Devices with hardware inventory that were counted")
+    truncated: bool
+
+
+class VersionCount(BaseModel):
+    product: str | None
+    version: str | None
+    devices: int
+
+
+class SoftwareVersionReport(BaseModel):
+    versions: list[VersionCount]
+    devices: int = Field(description="Devices with any matching product")
+    truncated: bool
+
+
+class DeviceName(BaseModel):
+    resource_id: int
+    device_name: str | None = None
+
+
+class MissingDevices(BaseModel):
+    items: list[DeviceName]
+    total: int
+    checked: int = Field(description="Clients with hardware inventory that were compared")
+    has_more: bool

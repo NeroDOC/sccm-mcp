@@ -48,9 +48,13 @@ from sccm_mcp.models import (
     DuplicateDevices,
     FleetSummary,
     Folder,
+    HardwareModelReport,
     InstalledSoftware,
+    InventoryMatch,
     LowDiskDevice,
     MaintenanceTask,
+    MissingDevices,
+    ModelDevice,
     MyPermissions,
     NetworkAdapter,
     NoncompliantDevice,
@@ -61,6 +65,7 @@ from sccm_mcp.models import (
     SavedQuery,
     SavedQueryDetail,
     SecurityScope,
+    SerialDevice,
     SiteAlert,
     SiteComparison,
     SiteHealth,
@@ -72,6 +77,7 @@ from sccm_mcp.models import (
     SoftwareHit,
     SoftwareUpdate,
     SoftwareUpdateDetail,
+    SoftwareVersionReport,
     StaleDevice,
     TaskSequence,
     UpdateCompliance,
@@ -116,6 +122,10 @@ ContentId = Annotated[
 QueryRef = Annotated[
     str, Field(pattern=r"^[A-Za-z0-9]{3,10}$", description="query_id from list_queries.")
 ]
+SerialNumber = Annotated[
+    str, Field(min_length=2, max_length=100, description="BIOS serial number, exact.")
+]
+IpAddress = Annotated[str, Field(max_length=45, description="IPv4 or IPv6 address.")]
 StatusCode = Annotated[
     int | None, Field(ge=0, le=100, description="Only devices with this raw status code.")
 ]
@@ -444,6 +454,103 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
     ) -> SavedQueryDetail:
         """The WQL text of one saved query. It is not executed."""
         return await ctx.site(site).reader.get_query(query_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="find_devices_by_serial",
+        title="Find devices by serial number",
+        annotations=READ_ONLY,
+    )
+    async def find_devices_by_serial(
+        serial: SerialNumber, limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[SerialDevice]:
+        """Devices whose BIOS reports this exact serial number; vendor placeholders match many."""
+        return await ctx.site(site).reader.find_devices_by_serial(
+            serial, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="find_devices_by_ip",
+        title="Find devices by IP address",
+        annotations=READ_ONLY,
+    )
+    async def find_devices_by_ip(
+        address: IpAddress,
+        site: Site = None,
+    ) -> list[InventoryMatch]:
+        """Devices that last reported this exact IP address; inventory can be days old."""
+        return await ctx.site(site).reader.find_devices_by_ip(address)
+
+    @register_tool(
+        mcp, ctx, name="find_devices_by_model", title="Find devices by model", annotations=READ_ONLY
+    )
+    async def find_devices_by_model(
+        model: NameFragment,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[ModelDevice]:
+        """Devices whose hardware model contains the text."""
+        return await ctx.site(site).reader.find_devices_by_model(model, limit=limit, offset=offset)
+
+    @register_tool(
+        mcp, ctx, name="hardware_model_report", title="Hardware model report", annotations=READ_ONLY
+    )
+    async def hardware_model_report(
+        site: Site = None,
+    ) -> HardwareModelReport:
+        """Device count per manufacturer and model, from hardware inventory."""
+        return await ctx.site(site).reader.hardware_model_report()
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="software_version_report",
+        title="Software version report",
+        annotations=READ_ONLY,
+    )
+    async def software_version_report(
+        product: ProductName,
+        site: Site = None,
+    ) -> SoftwareVersionReport:
+        """Device count per version of the products whose name contains the text."""
+        return await ctx.site(site).reader.software_version_report(product)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="find_devices_without_software",
+        title="Find devices without a product",
+        annotations=READ_ONLY,
+    )
+    async def find_devices_without_software(
+        product: ProductName,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> MissingDevices:
+        """Clients with no installed product whose name contains the text. Only clients with hardware inventory are compared."""
+        return await ctx.site(site).reader.find_devices_without_software(
+            product, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="find_devices_without_tpm",
+        title="Find devices without a TPM",
+        annotations=READ_ONLY,
+    )
+    async def find_devices_without_tpm(
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> MissingDevices:
+        """Clients that report no TPM (virtual machines included). Only clients with hardware inventory are compared."""
+        return await ctx.site(site).reader.find_devices_without_tpm(limit=limit, offset=offset)
 
     # --- verified live against a real site (rows returned, filters and paging work) ---
     @register_tool(
