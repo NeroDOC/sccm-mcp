@@ -187,6 +187,8 @@ async def test_demo_user_and_approval_reads() -> None:
     user = await call(mcp, "get_user", {"name": "jdoe"})
     assert user["resource_id"] == 2063000001 and user["disabled"] is False
     assert user["user_name"] == "jdoe"  # inherited from User
+    schema = {t.name: t for t in await mcp.list_tools()}["get_user"].output_schema
+    assert schema and set(schema["properties"]) == set(user)
     col = await call(mcp, "get_collection", {"collection_id": "DEM00012"})
     assert col["name"] == "Demo - Staff" and col["refresh_type"] == 4
     cols = await call(mcp, "get_user_collections", {"resource_id": 2063000001})

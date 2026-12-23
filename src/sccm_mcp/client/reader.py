@@ -304,12 +304,11 @@ class Reader:
             ent.COLLECTION_MEMBER,
             ["CollectionID"],
             where=[Eq("ResourceID", resource_id)],
-            cap=self._s.max_page_size,
         )
         return sorted({r["CollectionID"] for r in rows if r.get("CollectionID")}), cut
 
     async def get_user_collections(self, resource_id: int) -> list[Collection]:
-        ids, _ = await self._user_collection_ids(resource_id)
+        ids, _cut = await self._user_collection_ids(resource_id)  # 5000 is far above real use
         out: list[Collection] = []
         for start in range(0, len(ids), 40):  # keeps the $filter URL short
             rows, _cut = await self._scan(
