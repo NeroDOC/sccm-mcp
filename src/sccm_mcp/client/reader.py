@@ -1039,7 +1039,8 @@ class Reader:
             if time:
                 events.append(TimelineEvent(time=str(time), event=event, detail=detail))
 
-        add(device.last_logon_timestamp, "last_logon", device.last_logon_user)
+        # AD stamp of the computer account; unrelated to the last logon user
+        add(device.last_logon_timestamp, "ad_last_logon")
         try:
             data = await self._c.get(
                 entity_key_path(ent.DEVICE, rid),
@@ -1096,6 +1097,7 @@ class Reader:
         """Collections that nothing checked here refers to."""
         limit = min(limit or self._s.default_page_size, self._s.max_page_size)
         used: set[str] = set()
+        silent: list[str] = []
         for entity, field in (
             (ent.DEPLOYMENT, "CollectionID"),
             (ent.COLLECTION_DEPENDENCY, "SourceCollectionID"),
@@ -1105,6 +1107,8 @@ class Reader:
             rows, cut = await self._scan(entity, [field], cap=20000)
             if cut:  # a partial list would report used collections as unused
                 raise ValidationFailure(f"{entity.path} is too large to check completely.")
+            if not rows:
+                silent.append(entity.path.split("/")[-1])
             used |= {str(r[field]) for r in rows if r.get(field)}
         where: list[Clause] = [Eq("IsBuiltIn", False)]
         if collection_type is not None:
@@ -1124,7 +1128,15 @@ class Reader:
             offset=offset,
             truncated=more,
             next_offset=offset + len(items) if more else None,
-            notice=f"{len(unused)} unused collections in total." if more else None,
+            notice=" ".join(
+                ([f"{len(unused)} unused collections in total."] if more else [])
+                + (
+                    [f"No rows visible in {', '.join(silent)}: none exist, or no rights."]
+                    if silent
+                    else []
+                )
+            )
+            or None,
         )
 
     async def get_site_health(self) -> SiteHealth:
@@ -1144,9 +1156,18 @@ class Reader:
             return list(items)
 
         most = self._s.max_page_size
-        components = await section(
-            "components", lambda: self.list_component_status(problems_only=False, limit=most)
-        )
+
+        async def all_components() -> list[ComponentStatus]:
+            rows, cut = await self._scan(
+                ent.COMPONENT_STATUS,
+                sorted(ent.COMPONENT_STATUS.fields),
+                where=[Eq("TallyInterval", _SINCE_MIDNIGHT)],
+            )
+            if cut:
+                unavailable.append("components")
+            return [ComponentStatus.model_validate(r) for r in rows]
+
+        components = await section("components", all_components)
         systems = await section("site systems", lambda: self.list_site_systems(limit=most))
         alerts = await section("alerts", lambda: self.list_alerts(limit=most), may_be_empty=True)
         sync = await section("update sync", self.get_update_sync_status)

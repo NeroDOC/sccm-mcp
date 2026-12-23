@@ -230,3 +230,34 @@ async def test_device_timeline_sorts_and_names_missing_sources(
         "record_created",
     ]
     assert out["unavailable"] == ["client health"]
+
+
+async def test_unused_collections_names_sources_without_rows(
+    server: Any, api: respx.MockRouter
+) -> None:
+    for cls in ("DeploymentSummary", "CollectionDependencies", "BaselineAssignment"):
+        api.get(f"/wmi/SMS_{cls}").respond(json=_rows())
+    api.get("/wmi/SMS_AutoDeployment").respond(json=_rows({"CollectionID": "AAA00004"}))
+    api.get("/wmi/SMS_Collection").respond(json=_rows({"CollectionID": "AAA00001"}))
+    out = await call(server, "list_unused_collections")
+    assert "SMS_DeploymentSummary" in out["notice"]
+    assert "SMS_AutoDeployment" not in out["notice"]
+
+
+async def test_site_health_reads_every_component_page(server: Any, api: respx.MockRouter) -> None:
+    def page(request: Any) -> Any:
+        skip = int(request.url.params.get("$skip", 0))
+        rows = [
+            {"ComponentName": f"C{i}", "Status": 0} for i in range(skip, min(skip + 1000, 1499))
+        ]
+        if not skip + len(rows) < 1499:
+            rows.append({"ComponentName": "BROKEN", "Status": 2})
+        return respx.MockResponse(200, json=_rows(*rows))
+
+    api.get("/wmi/SMS_ComponentSummarizer").mock(side_effect=page)
+    api.get("/wmi/SMS_SiteSystemSummarizer").respond(json=_rows({"Status": 0}))
+    api.get("/wmi/SMS_Alert").respond(json=_rows())
+    api.get("/wmi/SMS_SUPSyncStatus").respond(json=_rows({"LastSyncErrorCode": 0}))
+    out = await call(server, "get_site_health")
+    assert out["healthy"] is False and out["unavailable"] == []
+    assert [c["component"] for c in out["components_with_problems"]] == ["BROKEN"]

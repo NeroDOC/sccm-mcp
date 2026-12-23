@@ -866,7 +866,7 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     async def list_unused_applications(
         limit: Limit = None, offset: Offset = 0, site: Site = None
     ) -> Page[Application]:
-        """Applications (not expired) with no deployments. Task sequences and dependencies are not checked, so this does not mean safe to delete. Paginated."""
+        """Applications (not expired) with no deployments. Task sequences and dependencies are not checked, so this does not mean safe to delete. References outside the account's security scope are hidden. Paginated."""
         return await ctx.site(site).reader.list_unused_applications(limit=limit, offset=offset)
 
     @register_tool(
@@ -930,7 +930,7 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     async def get_device_timeline(
         resource_id: ResourceId, limit: Limit = None, site: Site = None
     ) -> DeviceTimeline:
-        """Dated events of one device (logon, client health, boot, software installs), newest first."""
+        """Dated events of one device (logon, client health, boot, software installs), newest first. Inventory times may be client local time, so the order between sources can be off by hours."""
         return await ctx.site(site).reader.get_device_timeline(resource_id, limit=limit)
 
     @register_tool(
@@ -953,7 +953,7 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
 
     @register_tool(mcp, ctx, name="get_site_health", title="Get site health", annotations=READ_ONLY)
     async def get_site_health(site: Site = None) -> SiteHealth:
-        """Components and site systems with warnings or errors, active alerts and update sync, in one call."""
+        """Components and site systems with warnings or errors, active alerts and update sync, in one call. Component status covers the time since midnight."""
         return await ctx.site(site).reader.get_site_health()
 
     @register_tool(mcp, ctx, name="compare_sites", title="Compare sites", annotations=READ_ONLY)

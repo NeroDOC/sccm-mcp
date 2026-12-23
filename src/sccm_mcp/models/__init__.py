@@ -475,7 +475,11 @@ class SecurityScope(_Model):
 class SiteAlert(_Model):
     alert_id: int | None = Field(None, validation_alias="ID")
     name: Str = Field(None, validation_alias="Name")
-    state: int | None = Field(None, validation_alias="AlertState")
+    state: int | None = Field(
+        None,
+        validation_alias="AlertState",
+        description="0 active, 1 postponed, 2 canceled, 3 unknown, 4 disabled, 5 never triggered",
+    )
     severity: int | None = Field(None, validation_alias="Severity")
     created: Str = Field(None, validation_alias="DateCreated")
     modified: Str = Field(None, validation_alias="DateLastModified")
@@ -663,7 +667,9 @@ class SiteHealth(BaseModel):
     site_systems_with_problems: list[SiteSystemStatus]
     active_alerts: list[SiteAlert]
     update_sync: list[UpdateSyncStatus]
-    unavailable: list[str] = Field(description="Sections that could not be read")
+    unavailable: list[str] = Field(
+        description="Sections that could not be read, returned no rows, or were cut"
+    )
 
 
 class SiteSnapshot(BaseModel):
