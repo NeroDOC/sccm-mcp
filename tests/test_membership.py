@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 import respx
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 from sccm_mcp.server import build_context, build_server
 from tests.conftest import COLLECTION, DEVICE, call, make_settings
@@ -203,8 +203,8 @@ async def test_tools_registered_only_with_write_tier(api: respx.MockRouter) -> N
     assert "create_collection" in names
     add_hint = tools["add_collection_members"].annotations
     remove_hint = tools["remove_collection_members"].annotations
-    assert add_hint and add_hint.readOnlyHint is False and add_hint.destructiveHint is False
-    assert remove_hint and remove_hint.destructiveHint is True
+    assert add_hint and add_hint.read_only_hint is False and add_hint.destructive_hint is False
+    assert remove_hint and remove_hint.destructive_hint is True
 
 
 async def test_remove_plan_refused_without_direct_rule(

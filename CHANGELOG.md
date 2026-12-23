@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.20.0] - 2026-12-23
+
+### Added
+- MCP specification 2026-07-28 (`server/discover`), next to the initialize handshake of older
+  clients.
+- A rate limit on all tool calls, 120 per minute by default (`SCCM_MCP_CALL_RATE_PER_MINUTE`).
+- `SCCM_MCP_HTTP_ALLOWED_ORIGINS` for remote streamable HTTP.
+
+### Changed
+- Requires the MCP Python SDK 2.4 or newer (`mcp>=2.4,<3`).
+- An unknown tool is now a JSON-RPC error (-32602) instead of a tool result with `isError`.
+
+### Fixed
+- Remote streamable HTTP accepted any `Origin`; it now answers 403 to origins that are not listed.
+- The server reported the SDK's version as its own.
+- A few text fields and audit entries were not truncated like the rest of the results.
+
 ## [0.19.0] - 2026-12-23
 
 ### Added

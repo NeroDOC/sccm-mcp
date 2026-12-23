@@ -55,11 +55,11 @@ COLLECTION = {
 
 
 def structured(result: Any) -> Any:
-    """Normalise FastMCP.call_tool output across SDK shapes to plain JSON data."""
-    data = result[1] if isinstance(result, tuple) else result
-    if not isinstance(data, dict):
-        data = json.loads(data[0].text)
-    # FastMCP wraps non-object returns (e.g. lists) as {"result": ...}
+    """CallToolResult to plain JSON data."""
+    data = result.structured_content
+    if data is None:
+        data = json.loads(result.content[0].text)
+    # MCPServer wraps non-object returns (e.g. lists) as {"result": ...}
     return data["result"] if set(data) == {"result"} else data
 
 

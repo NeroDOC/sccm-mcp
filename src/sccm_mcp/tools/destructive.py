@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
@@ -38,14 +38,14 @@ Token = Annotated[
 ]
 
 
-def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
+def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
     @register_tool(
         mcp,
         ctx,
         name="delete_devices",
         title="Delete devices",
         annotations=ToolAnnotations(
-            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
+            read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
         ),
     )
     async def delete_devices(

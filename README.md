@@ -123,10 +123,12 @@ All via environment variables (`.env` is for local development only; see `.env.e
 | `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write or destructive operation |
 | `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
 | `SCCM_MCP_ALLOWED_COLLECTION_IDS` / `_PREFIXES` | - | Comma-separated allow-lists for modifiable collections |
+| `SCCM_MCP_CALL_RATE_PER_MINUTE` | `120` | Limit on all tool calls, reads included; one budget for the whole server |
 | `SCCM_MCP_WRITE_RATE_PER_MINUTE`, `_MAX_CONCURRENT_WRITES` | `30`, `2` | Write throttling |
 | `SCCM_MCP_AUDIT_LOG_PATH` | stderr | JSONL audit file |
 | `SCCM_MCP_DEFAULT_PAGE_SIZE` / `_MAX_PAGE_SIZE` | `50` / `200` | Output bounds |
 | `SCCM_MCP_TRANSPORT` | `stdio` | or `streamable-http` (loopback only unless `SCCM_MCP_ALLOW_REMOTE_HTTP=true`; no built-in auth) |
+| `SCCM_MCP_HTTP_ALLOWED_ORIGINS` | empty | Remote HTTP only: browser origins to accept, comma-separated (`https://mcp.example.com`). Requests with any other `Origin` get 403; clients that send none are unaffected |
 
 ### Claude Desktop (read-only setup)
 ```json
