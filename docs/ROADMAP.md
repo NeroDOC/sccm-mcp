@@ -22,7 +22,7 @@ a list (`device_names`).
 
 ## Done
 
-71 tools: 66 read, 4 write, 1 destructive. 68 are verified on the live sites (the 21 newest
+75 tools: 70 read, 4 write, 1 destructive. 72 are verified on the live sites (the 25 newest
 site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
 file and is covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
@@ -30,16 +30,16 @@ file and is covered by tests); 3 are shipped but unverified and hidden behind `S
 | Domain | Tools |
 |---|---|
 | Sites and server | `list_sites`, `compare_sites`, `get_site_info`, `get_site_health`, `get_update_sync_status`, `list_site_systems`, `list_component_status`, `list_alerts` |
-| Devices | `get_device`, `get_devices`, `search_devices`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users`, `list_unapproved_or_blocked_devices` |
+| Devices | `get_device`, `get_devices`, `search_devices`, `find_devices_by_os_build`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users`, `list_unapproved_or_blocked_devices` |
 | Inventory | `get_device_hardware`, `get_device_software`, `get_device_network`, `get_device_console_usage`, `get_device_security` |
 | Fleet | `get_fleet_summary`, `find_devices_with_software`, `find_devices_by_mac`, `list_devices_low_disk`, `list_stale_devices` |
 | Users | `list_users`, `get_user`, `get_user_collections`, `get_user_deployments` |
 | Collections | `list_collections`, `get_collection` (with the refresh status), `get_collection_members`, `get_collection_rules`, `list_empty_collections`, `list_unused_collections`, `compare_collections`, `list_folders` |
-| Applications and packages | `list_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences` |
+| Applications and packages | `list_applications`, `get_application`, `list_superseded_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences` |
 | Deployments | `list_deployments`, `list_failed_deployments`, `list_upcoming_deadlines`, `get_deployment`, `get_deployment_results` (`resource_id` for one device) |
 | Software updates | `get_device_update_compliance`, `list_software_updates`, `get_software_update`, `list_noncompliant_devices`, `list_update_groups`, `list_update_deployments`, `list_auto_deployment_rules` |
 | Content | `list_distribution_points` |
-| Compliance | `list_configuration_baselines`, `list_baseline_assignments` |
+| Compliance | `list_configuration_baselines`, `get_baseline`, `list_baseline_assignments` |
 | Administration | `list_security_scopes`, `list_client_operations` (history with the raw `action_type` code), `get_audit_log` |
 
 ### Write
@@ -72,10 +72,8 @@ was `get_collection_refresh_status` (`get_collection` returns it) and
 
 | Domain | Tools |
 |---|---|
-| Devices | `find_devices_by_os_build` (`DeviceOSBuild` is not on the class page) |
-| Applications and packages | `get_application`, `list_superseded_applications`, `get_package`, `get_task_sequence` |
+| Applications and packages | `get_package`, `get_task_sequence` (the test site shows no packages or task sequences) |
 | Software updates | `get_update_group` (the test site has no update groups), `get_compliance_report` (per collection) |
-| Compliance | `get_baseline` |
 
 **2. Documented, class not read by this server yet**
 

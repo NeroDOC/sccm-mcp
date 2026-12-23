@@ -35,8 +35,10 @@ from sccm_mcp.models import (
     AppDeployment,
     AppDeploymentResult,
     Application,
+    ApplicationDetail,
     AutoDeploymentRule,
     BaselineAssignment,
+    BaselineDetail,
     ClientApproval,
     ClientOperation,
     ClientStatus,
@@ -74,6 +76,7 @@ from sccm_mcp.models import (
     MyPermissions,
     NetworkAdapter,
     NoncompliantDevice,
+    OsBuildDevice,
     Page,
     PrimaryUser,
     SecurityScope,
@@ -364,6 +367,49 @@ class Reader:
         )
         return await self._query(
             ent.APPLICATION, Application, where=where, limit=limit, offset=offset
+        )
+
+    async def get_application(self, ci_id: int) -> ApplicationDetail:
+        page = await self._query(
+            ent.APPLICATION_DETAIL,
+            ApplicationDetail,
+            where=[Eq("CI_ID", validate_id(ci_id))],
+            limit=1,
+        )
+        if not page.items:
+            raise NotFoundError(f"No application {ci_id}.")
+        return page.items[0]
+
+    async def list_superseded_applications(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> Page[Application]:
+        return await self._query(
+            ent.APPLICATION,
+            Application,
+            where=[Eq("IsSuperseded", True)],
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_baseline(self, ci_id: int) -> BaselineDetail:
+        page = await self._query(
+            ent.BASELINE_DETAIL, BaselineDetail, where=[Eq("CI_ID", validate_id(ci_id))], limit=1
+        )
+        if not page.items:
+            raise NotFoundError(f"No configuration baseline {ci_id}.")
+        return page.items[0]
+
+    async def find_devices_by_os_build(
+        self, build: str, *, limit: int | None = None, offset: int = 0
+    ) -> Page[OsBuildDevice]:
+        # Four parts is a whole build; with three, the dot keeps 2610 from matching 26100.
+        clause: Clause = (
+            Eq("DeviceOSBuild", build)
+            if build.count(".") == 3
+            else StartsWith("DeviceOSBuild", build + ".")
+        )
+        return await self._query(
+            ent.OS_BUILD_DEVICE, OsBuildDevice, where=[clause], limit=limit, offset=offset
         )
 
     async def list_deployments(

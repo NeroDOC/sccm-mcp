@@ -32,6 +32,10 @@ READ_CALLS: dict[str, dict[str, Any]] = {
     "list_upcoming_deadlines": {},
     "get_audit_log": {},
     "get_site_info": {},
+    "get_application": {"ci_id": 100},
+    "list_superseded_applications": {},
+    "get_baseline": {"ci_id": 8001},
+    "find_devices_by_os_build": {"build": "10.0.26100"},
     "get_deployment": {"deployment_id": "{AAAAAAAA-2222-3333-4444-555555555555}"},
     "get_software_update": {"article_id": "KB5000001"},
     "list_noncompliant_devices": {"update_id": 9000},
@@ -112,7 +116,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 71 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 75 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
@@ -124,7 +128,7 @@ async def test_demo_tiers_can_still_be_switched_off() -> None:
     s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 64 and "delete_devices" not in names
+    assert len(names) == 68 and "delete_devices" not in names
 
 
 def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -226,3 +230,18 @@ async def test_demo_update_and_deployment_reads() -> None:
             mcp, "get_deployment_results", {"deployment_id": guid, "resource_id": 16777002}
         )
         assert [r["device_id"] for r in res["results"]["items"]] == [16777002]
+
+
+async def test_demo_detail_reads_and_os_build() -> None:
+    s = demo_settings()
+    mcp = build_server(s, ctx=build_context(s))
+    assert (await call(mcp, "get_application", {"ci_id": 101}))["is_superseded"] is True
+    old = await call(mcp, "list_superseded_applications", {})
+    assert [a["ci_id"] for a in old["items"]] == [101]
+    assert (await call(mcp, "get_baseline", {"ci_id": 8001}))["description"] == "Demo baseline"
+    every = await call(mcp, "find_devices_by_os_build", {"build": "10.0.26100"})
+    builds = {d["os_build"] for d in every["items"]}
+    assert builds and all(b.startswith("10.0.26100.") for b in builds)
+    one = await call(mcp, "find_devices_by_os_build", {"build": sorted(builds)[0]})
+    assert {d["os_build"] for d in one["items"]} == {sorted(builds)[0]}
+    assert not (await call(mcp, "find_devices_by_os_build", {"build": "10.0.2610"}))["items"]

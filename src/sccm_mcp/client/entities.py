@@ -96,6 +96,7 @@ APPLICATION = Entity(
             "NumberOfDeployments",
             "NumberOfDevicesWithApp",
             "DateLastModified",
+            "IsSuperseded",
         }
     ),
 )
@@ -466,6 +467,51 @@ SOFTWARE_UPDATE_DETAIL = Entity(
         "MaxExecutionTime",
         "IsContentProvisioned",
     },
+)
+APPLICATION_DETAIL = Entity(
+    APPLICATION.path,
+    APPLICATION.fields
+    | {
+        "Manufacturer",
+        "IsSuperseding",
+        "IsDeployed",
+        "HasContent",
+        "DateCreated",
+        "CreatedBy",
+        "LastModifiedBy",
+        "NumberOfDeploymentTypes",
+        "NumberOfDependentTS",
+        "NumberOfDevicesWithFailure",
+        "NumberOfUsersWithApp",
+        "NumberOfUsersWithFailure",
+    },
+)
+BASELINE_DETAIL = Entity(
+    BASELINE.path,
+    BASELINE.fields
+    | {
+        "LocalizedDescription",
+        "IsEnabled",
+        "InUse",
+        "ActivatedCount",
+        "DateCreated",
+        "DateLastModified",
+        "CreatedBy",
+        "LastModifiedBy",
+    },
+)
+OS_BUILD_DEVICE = Entity(
+    COMBINED_DEVICE.path,
+    frozenset(
+        {
+            "ResourceID",
+            "Name",
+            "DeviceOS",
+            "DeviceOSBuild",
+            "PrimaryUser",
+            "LastActiveTime",
+        }
+    ),
 )
 AUTO_DEPLOYMENT = Entity(
     "wmi/SMS_AutoDeployment",

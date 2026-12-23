@@ -66,7 +66,7 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
             active=True,
             last=_TS,
             os=win11,
-            build="10.0.26100",
+            build="10.0.26100.1000",
         ),
         _device(
             16777002,
@@ -75,7 +75,7 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
             active=True,
             last=_TS,
             os=win10,
-            build="10.0.19045",
+            build="10.0.19045.1000",
         ),
         _device(
             16777003,
@@ -84,7 +84,7 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
             active=False,
             last=_OLD,
             os=win10,
-            build="10.0.19044",
+            build="10.0.19044.1000",
         ),
         _device(
             16777004,
@@ -93,7 +93,7 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
             active=False,
             last=None,
             os=win10,
-            build="10.0.19045",
+            build="10.0.19045.1000",
         ),
     ]
     ids = [d["ResourceID"] for d in devices]
@@ -405,6 +405,8 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "IsEnabled": True,
                 "NumberOfDeployments": 1,
                 "NumberOfDevicesWithApp": 2,
+                "IsSuperseded": False,
+                "Manufacturer": "Contoso",
                 "DateLastModified": _TS,
             },
             {
@@ -416,6 +418,7 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "IsEnabled": True,
                 "NumberOfDeployments": 0,
                 "NumberOfDevicesWithApp": 0,
+                "IsSuperseded": True,
                 "DateLastModified": _OLD,
             },
         ],
@@ -543,6 +546,7 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "NonComplianceCount": 1,
                 "FailureCount": 0,
                 "CompliantPercentage": 75.0,
+                "LocalizedDescription": "Demo baseline",
             }
         ],
         "SMS_BaselineAssignment": [
