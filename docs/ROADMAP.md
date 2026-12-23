@@ -55,31 +55,65 @@ unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
 ## Planned
 
+Each tool is sorted by how well the official documentation (Microsoft Learn, ConfigMgr WMI class and
+method reference) covers it. Documentation is not a guarantee: it describes the WMI classes, not
+what the AdminService of a given site exposes (`SMS_StatusMessage` and `SMS_Boundary` are documented
+and still HTTP 404). Only a query on a live site proves a tool feasible. Class pages were checked for
+the properties the tools need, not for filter behaviour.
+
 ### Read
-| Domain | Single object | Group and summary |
-|---|---|---|
-| Sites and server | `get_site_health`, `get_site_maintenance_tasks` | `compare_sites` |
-| Devices | `get_device_deployments`, `get_device_timeline` | `get_devices` (list of names), `find_duplicate_devices`, `list_inactive_clients`, `list_unapproved_or_blocked_devices`, `compare_devices` |
-| Inventory | `get_device_processes` | `find_devices_by_serial`, `find_devices_by_ip`, `find_devices_by_model`, `find_devices_by_os_build`, `find_devices_without_software`, `find_devices_without_tpm`, `software_version_report`, `hardware_model_report` |
-| Users | `get_user`, `get_user_collections`, `get_user_deployments` | `search_users` |
-| Collections | `get_collection`, `get_collection_refresh_status` | `list_collection_dependencies`, `list_empty_collections`, `list_unused_collections`, `compare_collections` |
-| Applications and packages | `get_application`, `get_application_content_status`, `get_package`, `get_task_sequence` | `list_unused_applications`, `list_superseded_applications` |
-| Software updates | `get_software_update`, `get_update_group` | `list_update_packages`, `get_compliance_report` (per collection), `list_noncompliant_devices` |
-| Deployments | `get_deployment`, `get_deployment_status_summary`, `get_device_deployment_error` | `list_failed_deployments`, `list_upcoming_deadlines` |
-| Content | `get_distribution_point`, `get_content_status` | `list_failed_content`, `find_orphaned_content` |
-| Compliance | `get_baseline`, `get_device_compliance` | `list_configuration_items`, `list_noncompliant_baseline_devices` |
-| Administration | `get_query` | `list_queries`, `get_audit_log` (this server's own log) |
+
+**1. Documented, data already read by shipped tools** (highest confidence)
+
+| Domain | Tools |
+|---|---|
+| Sites and server | `get_site_health`, `compare_sites` |
+| Devices | `get_device_deployments`, `get_device_timeline`, `compare_devices`, `find_duplicate_devices` |
+| Collections | `list_collection_dependencies`, `list_empty_collections`, `list_unused_collections`, `compare_collections` |
+| Applications | `list_unused_applications` |
+| Deployments | `list_failed_deployments`, `list_upcoming_deadlines` |
+| Administration | `get_audit_log` (this server's own log) |
+
+**2. Documented, needs a new filter or new fields**
+
+| Domain | Tools |
+|---|---|
+| Devices | `get_devices` (list of names), `list_unapproved_or_blocked_devices`, `find_devices_by_os_build` (`DeviceOSBuild` is not on the class page) |
+| Users | `get_user`, `get_user_collections`, `get_user_deployments` |
+| Collections | `get_collection`, `get_collection_refresh_status` |
+| Applications and packages | `get_application`, `list_superseded_applications`, `get_package`, `get_task_sequence` |
+| Software updates | `get_software_update`, `get_update_group`, `get_compliance_report` (per collection), `list_noncompliant_devices` |
+| Deployments | `get_deployment`, `get_device_deployment_error` |
+| Compliance | `get_baseline` |
+
+**3. Documented, class not read by this server yet**
+
+| Domain | Tools |
+|---|---|
+| Sites and server | `get_site_maintenance_tasks` |
+| Applications and software updates | `get_application_content_status`, `list_update_packages` |
+| Content | `get_distribution_point`, `get_content_status`, `list_failed_content`, `find_orphaned_content` |
+| Compliance | `get_device_compliance`, `list_noncompliant_baseline_devices`, `list_configuration_items` (only the base class has a page) |
+| Administration | `get_query`, `list_queries` |
+
+**4. No class reference page** (`SMS_G_System_*` inventory classes follow the site's inventory
+settings; fleet-wide queries on them have timed out before)
+
+| Domain | Tools |
+|---|---|
+| Inventory | `get_device_processes`, `find_devices_by_serial`, `find_devices_by_ip`, `find_devices_by_model`, `find_devices_without_software`, `find_devices_without_tpm`, `software_version_report`, `hardware_model_report` |
 
 ### Write
-| Domain | Tools |
-|---|---|
-| Collections | `add_query_rule`, `add_include_rule`, `add_exclude_rule`, `refresh_collections` |
+| Domain | Tools | Documentation |
+|---|---|---|
+| Collections | `refresh_collections` | method already used by `refresh_collection` |
+| Collections | `add_query_rule`, `add_include_rule`, `add_exclude_rule` | `AddMembershipRule` and the rule classes are documented; only direct rules are verified |
 
 ### Destructive
-| Domain | Tools |
-|---|---|
-| Devices | `cleanup_stale_devices` (by criteria, with a preview), `delete_duplicate_devices` |
-| Collections | `delete_membership_rule` |
+| Domain | Tools | Documentation |
+|---|---|---|
+| Devices | `cleanup_stale_devices` (by criteria, with a preview), `delete_duplicate_devices` | built on verified queries and `delete_devices` |
+| Collections | `delete_membership_rule` | `DeleteMembershipRule` is documented; only direct rules are verified |
 
 Bulk destructive tools must show a preview first and respect `SCCM_MCP_MAX_TARGETS`.
 
