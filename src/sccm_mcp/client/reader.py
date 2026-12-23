@@ -82,8 +82,10 @@ from sccm_mcp.models import (
     DeviceSecurity,
     DeviceService,
     DeviceTimeline,
+    DeviceVariables,
     Disk,
     DistributionPoint,
+    DistributionPointDetail,
     DuplicateDevice,
     DuplicateDevices,
     EncryptableVolume,
@@ -94,6 +96,8 @@ from sccm_mcp.models import (
     InventoryMatch,
     LowDiskDevice,
     MaintenanceTask,
+    MaintenanceWindow,
+    MaintenanceWindows,
     MissingDevices,
     ModelCount,
     ModelDevice,
@@ -126,6 +130,8 @@ from sccm_mcp.models import (
     UpdateCompliance,
     UpdateDeployment,
     UpdateGroup,
+    UpdateGroupDeployment,
+    UpdateGroupDetail,
     UpdateStatus,
     UpdateSyncStatus,
     User,
@@ -397,6 +403,11 @@ class Reader:
         status = page.items[0]
         with contextlib.suppress(AdminServiceError):  # version is a nice-to-have
             status.client_version = (await self.get_device(resource_id=rid)).client_version
+        with contextlib.suppress(AdminServiceError):  # so are the boundary groups
+            rows, _ = await self._scan(
+                ent.DEVICE_ACTIVITY, ["BoundaryGroups"], where=[Eq("ResourceID", rid)], cap=1
+            )
+            status.boundary_groups = (rows[0].get("BoundaryGroups") or None) if rows else None
         return status
 
     async def list_applications(
@@ -615,6 +626,149 @@ class Reader:
         return CollectionVariables(
             collection_id=cid,
             variables=[CollectionVariable.model_validate(v) for v in raw],
+        )
+
+    async def get_update_group(
+        self,
+        *,
+        group_id: int | None = None,
+        deployment_id: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> UpdateGroupDetail:
+        if (group_id is None) == (deployment_id is None):
+            raise ValidationFailure("Provide exactly one of group_id or deployment_id.")
+        if deployment_id is not None:
+            did = deployment_id.strip()
+            if not _GUID.fullmatch(did):
+                raise ValidationFailure(
+                    "deployment_id must look like {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}."
+                )
+            did = "{" + did.strip("{}") + "}"
+            rows, _ = await self._scan(
+                ent.UPDATE_GROUP_ASSIGNMENT,
+                ["AssignedUpdateGroup"],
+                where=[Eq("AssignmentUniqueID", did)],
+                cap=1,
+            )
+            if not rows:
+                raise NotFoundError(f"{did} is not a deployment of a software update group.")
+            group_id = rows[0]["AssignedUpdateGroup"]
+        gid = validate_id(group_id or 0)
+        # Relation type 1 is group to update; it matched AssignedCIs on a live site.
+        (deployed, cut), named, related = await asyncio.gather(
+            self._scan(
+                ent.UPDATE_GROUP_ASSIGNMENT,
+                sorted(ent.UPDATE_GROUP_ASSIGNMENT.fields),
+                where=[Eq("AssignedUpdateGroup", gid)],
+            ),
+            self._current(ent.UPDATE_GROUP, UpdateGroup, {gid}),
+            self._related(1, "FromCIID", [gid]),
+        )
+        ids = sorted({to for _, to in related})
+        if not ids and not named:
+            raise NotFoundError(f"No software update group {gid}.")
+        size = min(limit or 25, 50)
+        found = await self._current(
+            ent.SOFTWARE_UPDATE, SoftwareUpdate, set(ids[offset : offset + size])
+        )
+        more = offset + size < len(ids)
+        return UpdateGroupDetail(
+            group_id=gid,
+            name=named[0].name if named else None,
+            deployments=[UpdateGroupDeployment.model_validate(d) for d in deployed],
+            updates=Page(
+                items=found,
+                count=len(found),
+                offset=offset,
+                truncated=more,
+                next_offset=offset + size if more else None,
+                notice=f"The group has {len(ids)} updates."
+                + (" Only the first 5000 deployments are listed." if cut else ""),
+            ),
+        )
+
+    async def get_distribution_point(self, server_name: str) -> DistributionPointDetail:
+        page = await self._query(
+            ent.SITE_SYSTEM_ROLE,
+            DistributionPointDetail,
+            where=[Eq("RoleName", "SMS Distribution Point"), Eq("ServerName", server_name)],
+            limit=1,
+        )
+        if not page.items:
+            raise NotFoundError(f"No distribution point {server_name}.")
+        point = page.items[0]
+        rows, cut = await self._scan(
+            ent.DP_CONTENT,
+            ["PackageID", "ServerNALPath"],
+            where=[Contains("ServerNALPath", point.server or server_name)],
+            cap=20000,
+        )
+        mark = f"display=\\\\{(point.server or server_name).lower()}\\"
+        point.content_items = len(
+            {r.get("PackageID") for r in rows if mark in str(r.get("ServerNALPath")).lower()}
+        )
+        if cut:
+            point.notice = "Only the first 20000 content rows were counted."
+        return point
+
+    async def get_package(self, package_id: str) -> SitePackage:
+        where: list[Clause] = [Eq("PackageID", validate_collection_id(package_id))]
+        page = await self._query(ent.PACKAGE, SitePackage, where=where, limit=1)
+        if not page.items:
+            raise NotFoundError(f"No package {package_id}.")
+        return page.items[0]
+
+    async def get_task_sequence(self, package_id: str) -> TaskSequence:
+        where: list[Clause] = [Eq("PackageID", validate_collection_id(package_id))]
+        page = await self._query(ent.TASK_SEQUENCE, TaskSequence, where=where, limit=1)
+        if not page.items:
+            raise NotFoundError(f"No task sequence {package_id}.")
+        return page.items[0]
+
+    async def _lazy(self, path: str, prop: str) -> list[dict[str, Any]]:
+        """A lazy array property; an object with no settings does not exist."""
+        try:
+            rows = _rows(await self._c.get(path, {}))
+        except NotFoundError:
+            return []
+        return (rows[0].get(prop) or []) if rows else []
+
+    async def _windows(self, cid: str) -> list[MaintenanceWindow]:
+        raw = await self._lazy(f"wmi/SMS_CollectionSettings('{cid}')", "ServiceWindows")
+        return [MaintenanceWindow.model_validate(w | {"collection_id": cid}) for w in raw]
+
+    async def get_maintenance_windows(self, collection_id: str) -> MaintenanceWindows:
+        cid = validate_collection_id(collection_id)
+        await self.get_collection(cid)
+        return MaintenanceWindows(windows=await self._windows(cid))
+
+    async def get_device_maintenance_windows(self, resource_id: int) -> MaintenanceWindows:
+        rid = validate_id(resource_id)
+        await self.get_device(resource_id=rid)
+        # Most collections have no settings object; ask only those that do.
+        (settings, _), collections = await asyncio.gather(
+            self._scan(ent.COLLECTION_SETTINGS, ["CollectionID"]),
+            self.get_device_collections(rid),
+        )
+        have = {s["CollectionID"] for s in settings}
+        gate = asyncio.Semaphore(8)
+
+        async def one(cid: str) -> list[MaintenanceWindow]:
+            async with gate:
+                return await self._windows(validate_collection_id(cid))
+
+        found = await asyncio.gather(
+            *(one(c.collection_id) for c in collections if c.collection_id in have)
+        )
+        return MaintenanceWindows(windows=[w for group in found for w in group])
+
+    async def get_device_variables(self, resource_id: int) -> DeviceVariables:
+        rid = validate_id(resource_id)
+        await self.get_device(resource_id=rid)
+        raw = await self._lazy(f"wmi/SMS_MachineSettings({rid})", "MachineVariables")
+        return DeviceVariables(
+            resource_id=rid, variables=[CollectionVariable.model_validate(v) for v in raw]
         )
 
     async def get_device_services(

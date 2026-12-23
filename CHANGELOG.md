@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.28.0] - 2026-12-24
+
+### Added
+- `get_update_group` (updates and deployments of a deployed update group, even when the group
+  object is hidden) and `get_distribution_point`.
+- `get_client_status` returns `boundary_groups`.
+- Unverified, behind `SCCM_MCP_ENABLE_UNVERIFIED`: `get_package`, `get_task_sequence`,
+  `get_maintenance_windows`, `get_device_maintenance_windows` and `get_device_variables` (names
+  only). No such objects are visible on the test sites.
+
 ## [0.27.0] - 2026-12-24
 
 ### Added

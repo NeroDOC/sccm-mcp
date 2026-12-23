@@ -375,6 +375,28 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "DateLastModified": _TS,
             }
         ],
+        "SMS_UpdateGroupAssignment": [
+            {
+                "AssignedUpdateGroup": 7001,
+                "AssignmentName": "Demo SUG 2026-11 deployment",
+                "AssignmentUniqueID": "{11111111-2222-3333-4444-555555555555}",
+                "TargetCollectionID": "DEM00010",
+                "EnforcementDeadline": _TS,
+                "Enabled": True,
+            }
+        ],
+        "SMS_DistributionPoint": [
+            {
+                "PackageID": "DEM00002",
+                "ServerNALPath": '["Display=\\\\DP01.DEMO.EXAMPLE.COM\\"]MSWNET:',
+            }
+        ],
+        "SMS_MachineSettings": [
+            {
+                "ResourceID": 16777001,
+                "MachineVariables": [{"Name": "DemoRole", "Value": "x", "IsMasked": True}],
+            }
+        ],
         "SMS_UpdatesAssignment": [
             {
                 "AssignmentID": 5001,
@@ -640,7 +662,14 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
         ],
         "SMS_CIRelation": [
             {"RelationType": kind, "FromCIID": a, "ToCIID": b}
-            for kind, a, b in ((9, 100, 200), (9, 101, 201), (10, 200, 201), (15, 100, 101))
+            for kind, a, b in (
+                (9, 100, 200),
+                (9, 101, 201),
+                (10, 200, 201),
+                (15, 100, 101),
+                (1, 7001, 9000),
+                (1, 7001, 9001),
+            )
         ],
         "SMS_DeploymentType": [
             {
@@ -661,6 +690,16 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "CollectionVariables": [
                     {"Name": "DemoChannel", "Value": "pilot", "IsMasked": False},
                     {"Name": "DemoJoinPwd", "Value": "not-returned", "IsMasked": True},
+                ],
+                "ServiceWindows": [
+                    {
+                        "Name": "Demo - Nightly",
+                        "ServiceWindowType": 1,
+                        "IsEnabled": True,
+                        "StartTime": _TS,
+                        "Duration": 120,
+                        "RecurrenceType": 2,
+                    }
                 ],
             }
         ],
