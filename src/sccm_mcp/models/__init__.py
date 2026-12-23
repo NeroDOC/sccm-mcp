@@ -824,3 +824,90 @@ class SiteSnapshot(BaseModel):
 
 class SiteComparison(BaseModel):
     sites: list[SiteSnapshot]
+
+
+class MaintenanceTask(_Model):
+    name: Str = Field(None, validation_alias="TaskName")
+    site_code: Str = Field(None, validation_alias="SiteCode")
+    enabled: bool | None = Field(None, validation_alias="Enabled")
+    days_of_week: int | None = Field(
+        None, validation_alias="DaysOfWeek", description="Raw ConfigMgr bit mask"
+    )
+    delete_older_than_days: int | None = Field(None, validation_alias="DeleteOlderThan")
+    refresh_days: int | None = Field(None, validation_alias="NumRefreshDays")
+
+
+class ContentStatus(_Model):
+    package_id: Str = Field(None, validation_alias="PackageID")
+    name: Str = Field(None, validation_alias="SoftwareName")
+    size_kb: int | None = Field(None, validation_alias="SourceSize")
+    source_version: int | None = Field(None, validation_alias="SourceVersion")
+    targeted: int | None = Field(None, validation_alias="Targeted")
+    succeeded: int | None = Field(None, validation_alias="NumberSuccess")
+    failed: int | None = Field(None, validation_alias="NumberErrors")
+    in_progress: int | None = Field(None, validation_alias="NumberInProgress")
+    unknown: int | None = Field(None, validation_alias="NumberUnknown")
+    updated: Str = Field(None, validation_alias="LastUpdateDate")
+
+
+class ContentOnDistributionPoint(_Model):
+    server: Str = Field(None, validation_alias="ServerNALPath")
+    state: int | None = Field(None, validation_alias="State", description="Raw code; 0=installed")
+    site_code: Str = Field(None, validation_alias="SiteCode")
+    source_version: int | None = Field(None, validation_alias="SourceVersion")
+    last_copied: Str = Field(None, validation_alias="LastCopied")
+    summarized: Str = Field(None, validation_alias="SummaryDate")
+
+
+class ContentDetail(BaseModel):
+    content: ContentStatus
+    distribution_points: list[ContentOnDistributionPoint]
+
+
+class BaselineState(_Model):
+    baseline_unique_id: Str = Field(None, validation_alias="BaselineID")
+    baseline_name: Str = None
+    collection_id: Str = Field(None, validation_alias="CollectionID")
+    state: int | None = Field(
+        None,
+        validation_alias="ComplianceState",
+        description="1=compliant, 3=not compliant, 4=error",
+    )
+
+
+class DeviceCompliance(BaseModel):
+    resource_id: int
+    baselines: list[BaselineState]
+
+
+class NoncompliantRule(_Model):
+    resource_id: int | None = Field(None, validation_alias="AssetID")
+    device_name: Str = Field(None, validation_alias="AssetName")
+    baseline: Str = Field(None, validation_alias="BLName")
+    configuration_item: Str = Field(None, validation_alias="CIName")
+    rule: Str = Field(None, validation_alias="RuleName")
+    severity: int | None = Field(None, validation_alias="RuleSeverity")
+    assignment_id: int | None = Field(None, validation_alias="AssignmentID")
+
+
+class ConfigurationItem(_Model):
+    ci_id: int | None = Field(None, validation_alias="CI_ID")
+    name: Str = Field(None, validation_alias="LocalizedDisplayName")
+    description: Str = Field(None, validation_alias="LocalizedDescription")
+    ci_type: int | None = Field(
+        None, validation_alias="CIType_ID", description="3=OS, 4=general, 5=application"
+    )
+    version: int | None = Field(None, validation_alias="CIVersion")
+    is_enabled: bool | None = Field(None, validation_alias="IsEnabled")
+    in_use: bool | None = Field(None, validation_alias="InUse")
+    modified: Str = Field(None, validation_alias="DateLastModified")
+
+
+class SavedQuery(_Model):
+    query_id: Str = Field(None, validation_alias="QueryID")
+    name: Str = Field(None, validation_alias="Name")
+    target_class: Str = Field(None, validation_alias="TargetClassName")
+
+
+class SavedQueryDetail(SavedQuery):
+    expression: Str = Field(None, validation_alias="Expression", description="WQL, not executed")

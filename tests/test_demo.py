@@ -32,6 +32,14 @@ READ_CALLS: dict[str, dict[str, Any]] = {
     "list_upcoming_deadlines": {},
     "get_audit_log": {},
     "get_site_info": {},
+    "get_site_maintenance_tasks": {},
+    "list_content_status": {},
+    "get_content_status": {"package_id": "DEM00100"},
+    "get_device_compliance": {"resource_id": 16777002},
+    "list_noncompliant_baseline_devices": {"ci_id": 8001},
+    "list_configuration_items": {},
+    "list_queries": {},
+    "get_query": {"query_id": "DEM00001"},
     "get_application": {"ci_id": 100},
     "list_superseded_applications": {},
     "get_baseline": {"ci_id": 8001},
@@ -116,7 +124,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 75 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 83 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
@@ -128,7 +136,7 @@ async def test_demo_tiers_can_still_be_switched_off() -> None:
     s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 68 and "delete_devices" not in names
+    assert len(names) == 76 and "delete_devices" not in names
 
 
 def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -245,3 +253,24 @@ async def test_demo_detail_reads_and_os_build() -> None:
     one = await call(mcp, "find_devices_by_os_build", {"build": sorted(builds)[0]})
     assert {d["os_build"] for d in one["items"]} == {sorted(builds)[0]}
     assert not (await call(mcp, "find_devices_by_os_build", {"build": "10.0.2610"}))["items"]
+
+
+async def test_demo_content_compliance_and_queries() -> None:
+    s = demo_settings()
+    mcp = build_server(s, ctx=build_context(s))
+    failed = await call(mcp, "list_content_status", {"failed_only": True})
+    assert [c["package_id"] for c in failed["items"]] == ["DEM00100"]
+    one = await call(mcp, "get_content_status", {"package_id": "DEM00100"})
+    assert [(d["server"], d["state"]) for d in one["distribution_points"]] == [
+        ("dp01.demo.local", 0),
+        ("dp02.demo.local", 3),
+    ]
+    device = await call(mcp, "get_device_compliance", {"resource_id": 16777002})
+    assert [(b["baseline_name"], b["state"]) for b in device["baselines"]] == [
+        ("Demo - Disk encryption", 3)
+    ]
+    items = await call(mcp, "list_configuration_items", {})
+    assert [i["ci_id"] for i in items["items"]] == [8101]
+    assert (await call(mcp, "get_query", {"query_id": "DEM00001"}))["expression"]
+    listed = await call(mcp, "list_queries", {})
+    assert "expression" not in listed["items"][0]

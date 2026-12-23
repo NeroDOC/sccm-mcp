@@ -513,6 +513,122 @@ OS_BUILD_DEVICE = Entity(
         }
     ),
 )
+MAINTENANCE_TASK = Entity(
+    "wmi/SMS_SCI_SQLTask",
+    frozenset(
+        {
+            "TaskName",
+            "SiteCode",
+            "Enabled",
+            "DaysOfWeek",
+            "DeleteOlderThan",
+            "NumRefreshDays",
+        }
+    ),
+)
+CONTENT = Entity(
+    "wmi/SMS_ObjectContentExtraInfo",
+    frozenset(
+        {
+            "PackageID",
+            "SoftwareName",
+            "SourceSize",
+            "SourceVersion",
+            "Targeted",
+            "NumberSuccess",
+            "NumberErrors",
+            "NumberInProgress",
+            "NumberUnknown",
+            "LastUpdateDate",
+        }
+    ),
+)
+CONTENT_DP = Entity(
+    "wmi/SMS_PackageStatusDistPointsSummarizer",
+    frozenset(
+        {
+            "PackageID",
+            "ServerNALPath",
+            "State",
+            "SiteCode",
+            "SourceVersion",
+            "LastCopied",
+            "SummaryDate",
+        }
+    ),
+)
+COMPLIANCE_STATE = Entity(
+    "wmi/SMS_G_System_DCMDeploymentState",
+    frozenset(
+        {
+            "ResourceID",
+            "BaselineID",
+            "CollectionID",
+            "ComplianceState",
+        }
+    ),
+)
+BASELINE_NONCOMPLIANT = Entity(
+    "wmi/SMS_DCMDeploymentNonCompliantAssetDetails",
+    frozenset(
+        {
+            "AssetID",
+            "AssetName",
+            "AssignmentID",
+            "BL_ID",
+            "BLName",
+            "CIName",
+            "RuleName",
+            "RuleSeverity",
+        }
+    ),
+)
+CONFIGURATION_ITEM = Entity(
+    "wmi/SMS_ConfigurationItemLatest",
+    frozenset(
+        {
+            "CI_ID",
+            "CIType_ID",
+            "CIVersion",
+            "LocalizedDisplayName",
+            "LocalizedDescription",
+            "IsEnabled",
+            "InUse",
+            "DateLastModified",
+        }
+    ),
+)
+QUERY = Entity(
+    "wmi/SMS_Query",
+    frozenset(
+        {
+            "QueryID",
+            "Name",
+            "TargetClassName",
+        }
+    ),
+)
+QUERY_DETAIL = Entity(
+    "wmi/SMS_Query",
+    frozenset(
+        {
+            "QueryID",
+            "Name",
+            "TargetClassName",
+            "Expression",
+        }
+    ),
+)
+BASELINE_NAME = Entity(
+    "wmi/SMS_ConfigurationBaselineInfo",
+    frozenset(
+        {
+            "CI_ID",
+            "CI_UniqueID",
+            "LocalizedDisplayName",
+        }
+    ),
+)
 AUTO_DEPLOYMENT = Entity(
     "wmi/SMS_AutoDeployment",
     frozenset(
