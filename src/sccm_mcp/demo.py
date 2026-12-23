@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import unquote
 
@@ -386,7 +387,18 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "NumberOfDeployments": 1,
                 "NumberOfDevicesWithApp": 2,
                 "DateLastModified": _TS,
-            }
+            },
+            {
+                "CI_ID": 101,
+                "CI_UniqueID": "ScopeId_DEMO/Application_2",
+                "LocalizedDisplayName": "Contoso Legacy Tool",
+                "SoftwareVersion": "1.0",
+                "IsExpired": False,
+                "IsEnabled": True,
+                "NumberOfDeployments": 0,
+                "NumberOfDevicesWithApp": 0,
+                "DateLastModified": _OLD,
+            },
         ],
         "SMS_ApplicationAssignment": [
             {
@@ -398,7 +410,9 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "CollectionName": "Demo - Pilot",
                 "CreationTime": _OLD,
                 "StartTime": _OLD,
-                "EnforcementDeadline": None,
+                "EnforcementDeadline": (datetime.now(UTC) + timedelta(days=7)).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                ),
                 "OfferTypeID": 0,
                 "Enabled": True,
             }

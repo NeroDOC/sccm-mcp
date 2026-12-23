@@ -12,22 +12,28 @@ from sccm_mcp.models import (
     Administrator,
     AppDeployment,
     Application,
+    AuditEntries,
     AutoDeploymentRule,
     BaselineAssignment,
     ClientOperation,
     ClientStatus,
     Collection,
+    CollectionComparison,
     CollectionMember,
     CollectionRules,
     ComponentStatus,
     ConfigurationBaseline,
     ConsoleUsage,
+    Deadlines,
     Deployment,
     DeploymentResults,
     Device,
+    DeviceBatch,
+    DeviceComparison,
     DeviceHardware,
     DeviceSecurity,
     DistributionPoint,
+    DuplicateDevices,
     FleetSummary,
     Folder,
     InstalledSoftware,
@@ -784,3 +790,116 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
     async def get_primary_users(resource_id: ResourceId, site: Site = None) -> list[PrimaryUser]:
         """List the primary users (user-device affinity) of a device, as shown in the console."""
         return await ctx.site(site).reader.get_primary_users(resource_id)
+
+    @register_tool(mcp, ctx, name="get_devices", title="Get devices by name", annotations=READ_ONLY)
+    async def get_devices(
+        names: Annotated[list[NameFragment], Field(min_length=1, max_length=50)], site: Site = None
+    ) -> DeviceBatch:
+        """Get up to 50 devices by exact name in one call. Missing names are listed in not_found."""
+        return await ctx.site(site).reader.get_devices(names)
+
+    @register_tool(
+        mcp, ctx, name="compare_devices", title="Compare two devices", annotations=READ_ONLY
+    )
+    async def compare_devices(
+        first_name: NameFragment, second_name: NameFragment, site: Site = None
+    ) -> DeviceComparison:
+        """Compare two devices: properties, collections and installed software (inventory)."""
+        return await ctx.site(site).reader.compare_devices(first_name, second_name)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="find_duplicate_devices",
+        title="Find duplicate devices",
+        annotations=READ_ONLY,
+    )
+    async def find_duplicate_devices(site: Site = None) -> DuplicateDevices:
+        """Device records that share a name (up to 5000 devices checked). Same name does not prove a duplicate."""
+        return await ctx.site(site).reader.find_duplicate_devices()
+
+    @register_tool(
+        mcp, ctx, name="compare_collections", title="Compare two collections", annotations=READ_ONLY
+    )
+    async def compare_collections(
+        first_collection_id: CollectionId,
+        second_collection_id: CollectionId,
+        limit: Limit = None,
+        site: Site = None,
+    ) -> CollectionComparison:
+        """Members in only one of two collections, and how many are in both."""
+        return await ctx.site(site).reader.compare_collections(
+            first_collection_id, second_collection_id, limit=limit
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_empty_collections",
+        title="List empty collections",
+        annotations=READ_ONLY,
+    )
+    async def list_empty_collections(
+        collection_type: Literal[1, 2] | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[Collection]:
+        """Collections with no members (1=user, 2=device). Empty does not mean unused or safe to delete. Paginated."""
+        return await ctx.site(site).reader.list_empty_collections(
+            collection_type=collection_type, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_unused_applications",
+        title="List undeployed applications",
+        annotations=READ_ONLY,
+    )
+    async def list_unused_applications(
+        limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[Application]:
+        """Applications (not expired) with no deployments. Task sequences and dependencies are not checked, so this does not mean safe to delete. Paginated."""
+        return await ctx.site(site).reader.list_unused_applications(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_failed_deployments",
+        title="List deployments with errors",
+        annotations=READ_ONLY,
+    )
+    async def list_failed_deployments(
+        limit: Limit = None, offset: Offset = 0, site: Site = None
+    ) -> Page[Deployment]:
+        """Deployments that report at least one error. Use get_deployment_results for the devices. Paginated."""
+        return await ctx.site(site).reader.list_failed_deployments(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_upcoming_deadlines",
+        title="List upcoming deadlines",
+        annotations=READ_ONLY,
+    )
+    async def list_upcoming_deadlines(
+        days: Annotated[int, Field(ge=1, le=365, description="Look ahead this many days.")] = 14,
+        site: Site = None,
+    ) -> Deadlines:
+        """Enabled application and software update deployments whose deadline falls in the coming days."""
+        return await ctx.site(site).reader.list_upcoming_deadlines(days)
+
+    @register_tool(mcp, ctx, name="get_audit_log", title="Get audit log", annotations=READ_ONLY)
+    async def get_audit_log(limit: Limit = None, site: Site = None) -> AuditEntries:
+        """Newest entries of this server's own audit log (plans and changes made through it); needs a log file."""
+        if site:
+            ctx.site(site)  # rejects an unknown name
+        found = ctx.audit.tail(limit or 25, site)
+        if found is None:
+            return AuditEntries(
+                entries=[],
+                truncated=False,
+                notice="The audit log goes to stderr; set SCCM_MCP_AUDIT_LOG_PATH to read it here.",
+            )
+        return AuditEntries(entries=found[0], truncated=found[1])

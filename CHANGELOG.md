@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.18.0] - 2026-12-23
+
+### Added
+- Nine read tools: `get_devices`, `compare_devices`, `find_duplicate_devices`,
+  `compare_collections`, `list_empty_collections`, `list_unused_applications`,
+  `list_failed_deployments`, `list_upcoming_deadlines` and `get_audit_log`.
+
 ## [0.17.0] - 2026-12-18
 
 ### Changed
