@@ -231,7 +231,8 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
 
     @register_tool(mcp, ctx, name="get_collection", title="Get collection", annotations=READ_ONLY)
     async def get_collection(collection_id: CollectionId, site: Site = None) -> CollectionDetail:
-        """One collection with its refresh type, status, last and next refresh times and folder."""
+        """One collection with its refresh type and schedule, status, last and next refresh
+        times and folder."""
         return await ctx.site(site).reader.get_collection_detail(collection_id)
 
     @register_tool(
