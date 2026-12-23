@@ -14,7 +14,9 @@ and receives no data from it.
   username and password you put in its environment. They are sent only to your AdminService and are
   redacted from logs and the audit log.
 - **Audit log.** Audit entries (timestamp, tool, parameters, targets, outcome) go to stderr or to the
-  file in `SCCM_MCP_AUDIT_LOG_PATH`, on your machine. Secrets are redacted. You control retention.
+  file in `SCCM_MCP_AUDIT_LOG_PATH`, on your machine. Secrets are redacted. You control retention. The
+  `get_audit_log` tool returns entries from that file to the MCP client; disable it with
+  `SCCM_MCP_DISABLED_TOOLS=get_audit_log` if the model must not see them.
 - **Demo mode** uses fictional in-memory data and makes no network connections.
 
 ## What you should know

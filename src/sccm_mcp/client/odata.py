@@ -85,8 +85,10 @@ class Contains:
 
 @dataclass(frozen=True)
 class Gt:
+    """Strictly above a number or after a point in time."""
+
     field: str
-    value: int
+    value: datetime | int
 
 
 @dataclass(frozen=True)
@@ -115,14 +117,13 @@ def render_clause(entity: Entity, clause: Clause) -> str:
     if isinstance(clause, AnyOf):
         return "(" + " or ".join(render_clause(entity, c) for c in clause.clauses) + ")"
     f = _check_field(entity, clause.field)
-    if isinstance(clause, Gt):
-        return f"{f} gt {render_literal(clause.value)}"
-    if isinstance(clause, Lt):
+    if isinstance(clause, Gt | Lt):
+        op = "gt" if isinstance(clause, Gt) else "lt"
         if isinstance(clause.value, int):
-            return f"{f} lt {render_literal(clause.value)}"
+            return f"{f} {op} {render_literal(clause.value)}"
         if clause.value.tzinfo is None:
             raise ValidationFailure("Timestamps must be timezone-aware.")
-        return f"{f} lt {clause.value.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}"
+        return f"{f} {op} {clause.value.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}"
     if isinstance(clause, Eq):
         return f"{f} eq {render_literal(clause.value)}"
     if isinstance(clause, StartsWith):

@@ -563,3 +563,71 @@ class LowDiskDevice(BaseModel):
     drive: str | None = None
     free_mb: int | None = None
     size_mb: int | None = None
+
+
+class DeviceBatch(BaseModel):
+    devices: list[Device] = Field(description="All records with a requested name")
+    not_found: list[str]
+    notice: str | None = None
+
+
+class SoftwareDifference(BaseModel):
+    name: str
+    first: list[str]
+    second: list[str]
+
+
+class DeviceComparison(BaseModel):
+    first: Device
+    second: Device
+    different_fields: list[str] = Field(description="Device properties whose values differ")
+    collections_only_first: list[str]
+    collections_only_second: list[str]
+    software_only_first: list[str]
+    software_only_second: list[str]
+    software_versions_differ: list[SoftwareDifference]
+    complete: bool = Field(description="False if a list was cut: differences may be wrong")
+    notice: str | None = None
+
+
+class DuplicateDevice(BaseModel):
+    name: str
+    records: list[StaleDevice]
+
+
+class DuplicateDevices(BaseModel):
+    groups: list[DuplicateDevice]
+    devices_scanned: int
+    truncated: bool
+    notice: str | None = None
+
+
+class CollectionComparison(BaseModel):
+    first: Collection
+    second: Collection
+    in_both: int
+    only_first_count: int
+    only_second_count: int
+    only_first: list[CollectionMember]
+    only_second: list[CollectionMember]
+    notice: str | None = None
+
+
+class Deadline(BaseModel):
+    kind: str = Field(description="application or software_update")
+    assignment_id: int | None = None
+    name: Str = None
+    collection_id: Str = None
+    deadline: str
+
+
+class Deadlines(BaseModel):
+    items: list[Deadline] = Field(description="Enabled deployments, earliest deadline first")
+    truncated: bool
+    notice: str | None = None
+
+
+class AuditEntries(BaseModel):
+    entries: list[dict[str, Any]] = Field(description="Newest first")
+    truncated: bool = Field(description="True if older entries exist")
+    notice: str | None = None
