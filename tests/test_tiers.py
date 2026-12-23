@@ -5,12 +5,16 @@ from typing import Any
 
 import pytest
 import respx
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.shared.exceptions import MCPError
+from starlette.testclient import TestClient
 
+from sccm_mcp import __version__
 from sccm_mcp.client.read import ReadClient
 from sccm_mcp.client.write import WriteClient
 from sccm_mcp.errors import ReadOnlyViolation, TierDisabledError
 from sccm_mcp.safety.tiers import Tier
-from sccm_mcp.server import build_context, build_server
+from sccm_mcp.server import build_context, build_server, http_options
 from tests.conftest import DEVICE, call, make_settings
 
 READ_TOOLS = {
@@ -110,8 +114,8 @@ async def test_default_server_lists_only_read_only_annotated_tools() -> None:
     assert {t.name for t in tools} == READ_TOOLS
     for t in tools:
         assert t.title and t.annotations is not None
-        assert t.annotations.readOnlyHint is True and t.annotations.destructiveHint is False
-        assert t.annotations.idempotentHint is True
+        assert t.annotations.read_only_hint is True and t.annotations.destructive_hint is False
+        assert t.annotations.idempotent_hint is True
 
 
 def test_write_client_absent_unless_enabled() -> None:
@@ -170,3 +174,54 @@ def test_unknown_tool_name_is_a_config_error() -> None:
     # names of tools from tiers that are off are valid (they are simply not exposed)
     s = make_settings(disabled_tools=["add_collection_members"])
     build_server(s, ctx=build_context(s))
+
+
+async def test_unknown_tool_is_a_protocol_error() -> None:
+    s = make_settings()
+    with pytest.raises(MCPError, match="Unknown tool"):
+        await build_server(s, ctx=build_context(s)).call_tool("nope", {})
+
+
+async def test_every_tool_call_counts_against_one_rate_limit() -> None:
+    s = make_settings(call_rate_per_minute=2)
+    mcp = build_server(s, ctx=build_context(s))
+    await mcp.call_tool("list_sites", {})
+    await mcp.call_tool("list_sites", {})
+    with pytest.raises(ToolError, match="tool calls in the last minute"):
+        await mcp.call_tool("list_sites", {})
+
+
+def test_server_reports_its_own_version() -> None:
+    s = make_settings()
+    assert build_server(s, ctx=build_context(s)).version == __version__
+
+
+@pytest.mark.parametrize(
+    "origin,status",
+    [("https://mcp.example.com", 200), (None, 200), ("http://evil.example.com", 403)],
+)
+def test_remote_http_validates_origin(origin: str | None, status: int) -> None:
+    s = make_settings(
+        transport="streamable-http",
+        http_host="0.0.0.0",  # noqa: S104
+        allow_remote_http=True,
+        http_allowed_origins=["https://mcp.example.com"],
+    )
+    options = http_options(s)
+    options.pop("port")
+    app = build_server(s, ctx=build_context(s)).streamable_http_app(**options)
+    headers = {"Accept": "application/json, text/event-stream"} | (
+        {"Origin": origin} if origin else {}
+    )
+    init = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "c", "version": "1"},
+        },
+    }
+    with TestClient(app, base_url="http://proxy.internal") as client:
+        assert client.post("/mcp", json=init, headers=headers).status_code == status

@@ -22,6 +22,9 @@ within 5 working days.
 - stdio transport is local-only. The streamable-http transport has **no built-in authentication**: it
   binds to loopback by default and refuses other addresses unless
   `SCCM_MCP_ALLOW_REMOTE_HTTP=true`; if you expose it, put an authenticating reverse proxy in front.
+  In that mode requests carrying an `Origin` not listed in `SCCM_MCP_HTTP_ALLOWED_ORIGINS` are
+  refused; checking `Host` is the proxy's job. All tool calls are rate limited
+  (`SCCM_MCP_CALL_RATE_PER_MINUTE`).
 - The AdminService TLS certificate is verified by default. Disabling verification is explicit,
   logged loudly, and for labs only.
 

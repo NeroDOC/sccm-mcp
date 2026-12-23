@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 import pytest
 import respx
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 from sccm_mcp.server import build_context, build_server
 from tests.conftest import COLLECTION, DEVICE, call, make_settings
@@ -129,13 +129,13 @@ async def test_get_is_retried_with_backoff(
 
 
 async def test_unverified_flag_gates_only_unverified_tools(api: respx.MockRouter) -> None:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from sccm_mcp.tools.common import READ_ONLY, register_tool
 
     for flag in (False, True):
         s = make_settings(enable_unverified=flag)
-        probe = FastMCP("probe")
+        probe = MCPServer("probe")
 
         @register_tool(
             probe, build_context(s), name="x", title="x", annotations=READ_ONLY, verified=False
@@ -164,7 +164,7 @@ async def test_long_strings_are_truncated(server: Any, api: respx.MockRouter) ->
 
 async def test_tool_schemas_are_strict(server: Any, api: respx.MockRouter) -> None:
     for tool in await server.list_tools():
-        assert tool.inputSchema["additionalProperties"] is False, tool.name
+        assert tool.input_schema["additionalProperties"] is False, tool.name
     with pytest.raises(ToolError, match="evil"):
         await call(server, "get_site_info", {"evil": "x"})
     with pytest.raises(ToolError):
@@ -179,10 +179,9 @@ async def test_results_validate_against_published_output_schema(
     import jsonschema  # type: ignore[import-untyped]
 
     api.get("/wmi/SMS_R_System").respond(json={"value": [DEVICE]})
-    schema = next(t for t in await server.list_tools() if t.name == "search_devices").outputSchema
+    schema = next(t for t in await server.list_tools() if t.name == "search_devices").output_schema
     result = await server.call_tool("search_devices", {"name": "PC"})
-    data = result[1] if isinstance(result, tuple) else result
-    jsonschema.validate(data, schema)
+    jsonschema.validate(result.structured_content, schema)
 
 
 async def test_get_primary_users_splits_the_console_value(

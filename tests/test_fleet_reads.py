@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 import respx
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 from sccm_mcp.safety.audit import AuditLog
 from sccm_mcp.server import build_context, build_server
