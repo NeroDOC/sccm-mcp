@@ -48,7 +48,6 @@ def test_contains_and_bool() -> None:
         "a*",
         "",
         "x" * 129,
-        "a(b)",
     ],
 )
 def test_injection_attempts_rejected(payload: str) -> None:
@@ -59,6 +58,7 @@ def test_injection_attempts_rejected(payload: str) -> None:
 
 def test_quote_doubling_defence_in_depth() -> None:
     assert quote_string("O-Brien") == "'O-Brien'"
+    assert quote_string("Visual C++ 2015 (x64)") == "'Visual C++ 2015 (x64)'"
 
 
 @pytest.mark.parametrize("name", ["Name eq 1 or 1", "Name)", "Evil", "name", "$x", ""])
