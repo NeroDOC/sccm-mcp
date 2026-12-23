@@ -39,6 +39,7 @@ from sccm_mcp.models import (
     AutoDeploymentRule,
     BaselineAssignment,
     BaselineDetail,
+    BaselineState,
     ClientApproval,
     ClientOperation,
     ClientStatus,
@@ -51,7 +52,11 @@ from sccm_mcp.models import (
     CollectionRules,
     ComponentStatus,
     ConfigurationBaseline,
+    ConfigurationItem,
     ConsoleUsage,
+    ContentDetail,
+    ContentOnDistributionPoint,
+    ContentStatus,
     Deadline,
     Deadlines,
     Deployment,
@@ -61,6 +66,7 @@ from sccm_mcp.models import (
     Device,
     DeviceBatch,
     DeviceComparison,
+    DeviceCompliance,
     DeviceDeployments,
     DeviceHardware,
     DeviceSecurity,
@@ -73,12 +79,16 @@ from sccm_mcp.models import (
     Folder,
     InstalledSoftware,
     LowDiskDevice,
+    MaintenanceTask,
     MyPermissions,
     NetworkAdapter,
     NoncompliantDevice,
+    NoncompliantRule,
     OsBuildDevice,
     Page,
     PrimaryUser,
+    SavedQuery,
+    SavedQueryDetail,
     SecurityScope,
     SiteAlert,
     SiteHealth,
@@ -411,6 +421,91 @@ class Reader:
         return await self._query(
             ent.OS_BUILD_DEVICE, OsBuildDevice, where=[clause], limit=limit, offset=offset
         )
+
+    async def get_site_maintenance_tasks(
+        self, *, limit: int | None = None, offset: int = 0
+    ) -> Page[MaintenanceTask]:
+        return await self._query(ent.MAINTENANCE_TASK, MaintenanceTask, limit=limit, offset=offset)
+
+    async def list_content_status(
+        self,
+        *,
+        name_contains: str | None = None,
+        failed_only: bool = False,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[ContentStatus]:
+        where: list[Clause] = []
+        if name_contains:
+            where.append(Contains("SoftwareName", name_contains))
+        if failed_only:
+            where.append(Gt("NumberErrors", 0))
+        return await self._query(
+            ent.CONTENT, ContentStatus, where=where, limit=limit, offset=offset
+        )
+
+    async def get_content_status(self, package_id: str) -> ContentDetail:
+        key: list[Clause] = [Eq("PackageID", package_id)]
+        page = await self._query(ent.CONTENT, ContentStatus, where=key, limit=1)
+        if not page.items:
+            raise NotFoundError(f"No content with package ID {package_id}.")
+        points = await self._query(ent.CONTENT_DP, ContentOnDistributionPoint, where=key, limit=200)
+        for point in points.items:
+            # NAL path: ["Display=\\server\"]MSWNET:[...]\\server\
+            match = re.search(r'\\\\([^\\"\]]+)', point.server or "")
+            point.server = match.group(1) if match else point.server
+        return ContentDetail(content=page.items[0], distribution_points=points.items)
+
+    async def get_device_compliance(self, resource_id: int) -> DeviceCompliance:
+        states = await self._query(
+            ent.COMPLIANCE_STATE,
+            BaselineState,
+            where=[Eq("ResourceID", validate_id(resource_id))],
+            limit=200,
+        )
+        if states.items:
+            # BaselineID contains "/", which filters reject, so names are matched here.
+            rows, _ = await self._scan(ent.BASELINE_NAME, ["CI_UniqueID", "LocalizedDisplayName"])
+            names = {r.get("CI_UniqueID"): r.get("LocalizedDisplayName") for r in rows}
+            for state in states.items:
+                state.baseline_name = names.get(state.baseline_unique_id)
+        return DeviceCompliance(resource_id=resource_id, baselines=states.items)
+
+    async def list_noncompliant_baseline_devices(
+        self, ci_id: int, *, limit: int | None = None, offset: int = 0
+    ) -> Page[NoncompliantRule]:
+        return await self._query(
+            ent.BASELINE_NONCOMPLIANT,
+            NoncompliantRule,
+            where=[Eq("BL_ID", validate_id(ci_id))],
+            limit=limit,
+            offset=offset,
+        )
+
+    async def list_configuration_items(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[ConfigurationItem]:
+        # Types 3 to 5; the same class also holds updates, baselines and platforms.
+        where: list[Clause] = [Gt("CIType_ID", 2), Lt("CIType_ID", 6)]
+        if name_contains:
+            where.append(Contains("LocalizedDisplayName", name_contains))
+        return await self._query(
+            ent.CONFIGURATION_ITEM, ConfigurationItem, where=where, limit=limit, offset=offset
+        )
+
+    async def list_queries(
+        self, *, name_contains: str | None = None, limit: int | None = None, offset: int = 0
+    ) -> Page[SavedQuery]:
+        where: list[Clause] = [Contains("Name", name_contains)] if name_contains else []
+        return await self._query(ent.QUERY, SavedQuery, where=where, limit=limit, offset=offset)
+
+    async def get_query(self, query_id: str) -> SavedQueryDetail:
+        page = await self._query(
+            ent.QUERY_DETAIL, SavedQueryDetail, where=[Eq("QueryID", query_id)], limit=1
+        )
+        if not page.items:
+            raise NotFoundError(f"No query {query_id}.")
+        return page.items[0]
 
     async def list_deployments(
         self, *, collection_id: str | None = None, limit: int | None = None, offset: int = 0

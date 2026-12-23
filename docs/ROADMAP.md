@@ -22,14 +22,14 @@ a list (`device_names`).
 
 ## Done
 
-75 tools: 70 read, 4 write, 1 destructive. 72 are verified on the live sites (the 25 newest
+83 tools: 78 read, 4 write, 1 destructive. 80 are verified on the live sites (the 33 newest
 site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
 file and is covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
 ### Read
 | Domain | Tools |
 |---|---|
-| Sites and server | `list_sites`, `compare_sites`, `get_site_info`, `get_site_health`, `get_update_sync_status`, `list_site_systems`, `list_component_status`, `list_alerts` |
+| Sites and server | `list_sites`, `compare_sites`, `get_site_info`, `get_site_health`, `get_update_sync_status`, `list_site_systems`, `get_site_maintenance_tasks`, `list_component_status`, `list_alerts` |
 | Devices | `get_device`, `get_devices`, `search_devices`, `find_devices_by_os_build`, `compare_devices`, `find_duplicate_devices`, `get_device_collections`, `get_device_deployments`, `get_device_timeline`, `get_client_status`, `get_primary_users`, `list_unapproved_or_blocked_devices` |
 | Inventory | `get_device_hardware`, `get_device_software`, `get_device_network`, `get_device_console_usage`, `get_device_security` |
 | Fleet | `get_fleet_summary`, `find_devices_with_software`, `find_devices_by_mac`, `list_devices_low_disk`, `list_stale_devices` |
@@ -38,9 +38,9 @@ file and is covered by tests); 3 are shipped but unverified and hidden behind `S
 | Applications and packages | `list_applications`, `get_application`, `list_superseded_applications`, `list_unused_applications`, `list_application_deployments`, `list_packages`, `list_task_sequences` |
 | Deployments | `list_deployments`, `list_failed_deployments`, `list_upcoming_deadlines`, `get_deployment`, `get_deployment_results` (`resource_id` for one device) |
 | Software updates | `get_device_update_compliance`, `list_software_updates`, `get_software_update`, `list_noncompliant_devices`, `list_update_groups`, `list_update_deployments`, `list_auto_deployment_rules` |
-| Content | `list_distribution_points` |
-| Compliance | `list_configuration_baselines`, `get_baseline`, `list_baseline_assignments` |
-| Administration | `list_security_scopes`, `list_client_operations` (history with the raw `action_type` code), `get_audit_log` |
+| Content | `list_distribution_points`, `list_content_status` (also failed content and application content), `get_content_status` |
+| Compliance | `list_configuration_baselines`, `get_baseline`, `list_baseline_assignments`, `get_device_compliance`, `list_noncompliant_baseline_devices`, `list_configuration_items` |
+| Administration | `list_security_scopes`, `list_queries`, `get_query`, `list_client_operations` (history with the raw `action_type` code), `get_audit_log` |
 
 ### Write
 `add_collection_members`, `remove_collection_members`, `refresh_collection`.
@@ -75,17 +75,7 @@ was `get_collection_refresh_status` (`get_collection` returns it) and
 | Applications and packages | `get_package`, `get_task_sequence` (the test site shows no packages or task sequences) |
 | Software updates | `get_update_group` (the test site has no update groups), `get_compliance_report` (per collection) |
 
-**2. Documented, class not read by this server yet**
-
-| Domain | Tools |
-|---|---|
-| Sites and server | `get_site_maintenance_tasks` |
-| Applications and software updates | `get_application_content_status`, `list_update_packages` |
-| Content | `get_distribution_point`, `get_content_status`, `list_failed_content`, `find_orphaned_content` |
-| Compliance | `get_device_compliance`, `list_noncompliant_baseline_devices`, `list_configuration_items` (only the base class has a page) |
-| Administration | `get_query`, `list_queries` |
-
-**3. No class reference page** (`SMS_G_System_*` inventory classes follow the site's inventory
+**2. No class reference page** (`SMS_G_System_*` inventory classes follow the site's inventory
 settings; fleet-wide queries on them have timed out before)
 
 | Domain | Tools |
@@ -117,6 +107,9 @@ Bulk destructive tools must show a preview first and respect `SCCM_MCP_MAX_TARGE
 | `list_boot_images`, `list_os_images`, `list_driver_packages`, `list_programs` | rights or no data | the image, driver package and program classes return no rows |
 | `list_dp_groups`, `list_boundary_groups` | rights or no data | `SMS_DPGroupInfo`, `SMS_BoundaryGroup` return no rows |
 | `get_user_devices` | rights or no data | `SMS_UserMachineRelationship` returns no rows (`get_primary_users` covers one device) |
+| `get_distribution_point` | rights or no data | `SMS_DistributionPointInfo` returns no rows, although content is on three distribution points |
+| `list_update_packages` | rights or no data | `SMS_SoftwareUpdatesPackage` returns no rows |
+| `find_orphaned_content` | other | no clear definition of "orphaned"; `SMS_PackageBaseclass` is HTTP 404 |
 | `list_status_messages` | AdminService | `SMS_StatusMessage` is HTTP 404 |
 | `get_deployment_type`, `get_application_dependencies`, `get_update_group_contents` | AdminService | `SMS_DeploymentType`, `SMS_CIRelation`, `SMS_CIAssignmentToCI` are HTTP 404 |
 | `list_boundaries`, `get_device_boundary`, `list_drivers`, `get_device_drivers` | AdminService | `SMS_Boundary`, `SMS_Driver` are HTTP 404 |

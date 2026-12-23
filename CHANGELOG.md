@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.24.0] - 2026-12-23
+
+### Added
+- Eight read tools: `get_site_maintenance_tasks`, `list_content_status`, `get_content_status`,
+  `get_device_compliance`, `list_noncompliant_baseline_devices`, `list_configuration_items`,
+  `list_queries` and `get_query`.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

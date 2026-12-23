@@ -28,7 +28,10 @@ from sccm_mcp.models import (
     CollectionRules,
     ComponentStatus,
     ConfigurationBaseline,
+    ConfigurationItem,
     ConsoleUsage,
+    ContentDetail,
+    ContentStatus,
     Deadlines,
     Deployment,
     DeploymentDetail,
@@ -36,6 +39,7 @@ from sccm_mcp.models import (
     Device,
     DeviceBatch,
     DeviceComparison,
+    DeviceCompliance,
     DeviceDeployments,
     DeviceHardware,
     DeviceSecurity,
@@ -46,12 +50,16 @@ from sccm_mcp.models import (
     Folder,
     InstalledSoftware,
     LowDiskDevice,
+    MaintenanceTask,
     MyPermissions,
     NetworkAdapter,
     NoncompliantDevice,
+    NoncompliantRule,
     OsBuildDevice,
     Page,
     PrimaryUser,
+    SavedQuery,
+    SavedQueryDetail,
     SecurityScope,
     SiteAlert,
     SiteComparison,
@@ -101,6 +109,12 @@ ArticleRef = Annotated[
 OsBuild = Annotated[
     str,
     Field(pattern=r"^\d{1,6}(\.\d{1,6}){2,3}$", description="OS build, e.g. 10.0.26100."),
+]
+ContentId = Annotated[
+    str, Field(pattern=r"^[A-Za-z0-9]{8}$", description="Package ID, e.g. ABC00012.")
+]
+QueryRef = Annotated[
+    str, Field(pattern=r"^[A-Za-z0-9]{3,10}$", description="query_id from list_queries.")
 ]
 StatusCode = Annotated[
     int | None, Field(ge=0, le=100, description="Only devices with this raw status code.")
@@ -312,6 +326,124 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
         return await ctx.site(site).reader.find_devices_by_os_build(
             build, limit=limit, offset=offset
         )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_site_maintenance_tasks",
+        title="Get site maintenance tasks",
+        annotations=READ_ONLY,
+    )
+    async def get_site_maintenance_tasks(
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[MaintenanceTask]:
+        """Site maintenance tasks, whether each is enabled and how old the data it deletes must be."""
+        return await ctx.site(site).reader.get_site_maintenance_tasks(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_content_status",
+        title="List content distribution status",
+        annotations=READ_ONLY,
+    )
+    async def list_content_status(
+        name_contains: NameFragment | None = None,
+        failed_only: bool = False,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[ContentStatus]:
+        """Distribution counts per content package; name_contains finds an application's package_id, failed_only keeps packages with errors."""
+        return await ctx.site(site).reader.list_content_status(
+            name_contains=name_contains, failed_only=failed_only, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_content_status",
+        title="Get content status per distribution point",
+        annotations=READ_ONLY,
+    )
+    async def get_content_status(
+        package_id: ContentId,
+        site: Site = None,
+    ) -> ContentDetail:
+        """One package and its state on every distribution point; package_id from list_content_status."""
+        return await ctx.site(site).reader.get_content_status(package_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_compliance",
+        title="Get device baseline compliance",
+        annotations=READ_ONLY,
+    )
+    async def get_device_compliance(
+        resource_id: ResourceId,
+        site: Site = None,
+    ) -> DeviceCompliance:
+        """Configuration baselines evaluated on one device and the state of each."""
+        return await ctx.site(site).reader.get_device_compliance(resource_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_noncompliant_baseline_devices",
+        title="List devices failing a baseline",
+        annotations=READ_ONLY,
+    )
+    async def list_noncompliant_baseline_devices(
+        ci_id: ResourceId,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[NoncompliantRule]:
+        """One row per device and failing rule for a baseline (ci_id from list_configuration_baselines). Empty does not prove compliance: results of older baseline revisions and evaluation errors are not listed."""
+        return await ctx.site(site).reader.list_noncompliant_baseline_devices(
+            ci_id, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="list_configuration_items",
+        title="List configuration items",
+        annotations=READ_ONLY,
+    )
+    async def list_configuration_items(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[ConfigurationItem]:
+        """Operating system, general and application configuration items."""
+        return await ctx.site(site).reader.list_configuration_items(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(mcp, ctx, name="list_queries", title="List saved queries", annotations=READ_ONLY)
+    async def list_queries(
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[SavedQuery]:
+        """Saved ConfigMgr queries (names only; get_query shows the WQL)."""
+        return await ctx.site(site).reader.list_queries(
+            name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(mcp, ctx, name="get_query", title="Get saved query", annotations=READ_ONLY)
+    async def get_query(
+        query_id: QueryRef,
+        site: Site = None,
+    ) -> SavedQueryDetail:
+        """The WQL text of one saved query. It is not executed."""
+        return await ctx.site(site).reader.get_query(query_id)
 
     # --- verified live against a real site (rows returned, filters and paging work) ---
     @register_tool(

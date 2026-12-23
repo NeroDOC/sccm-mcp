@@ -535,9 +535,103 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 "NumOfPrograms": 1,
             }
         ],
+        "SMS_SCI_SQLTask": [
+            {
+                "TaskName": "Backup SMS Site Server",
+                "SiteCode": SITE,
+                "Enabled": False,
+                "DaysOfWeek": 127,
+                "DeleteOlderThan": 0,
+                "NumRefreshDays": 0,
+            }
+        ],
+        "SMS_ObjectContentExtraInfo": [
+            {
+                "PackageID": "DEM00100",
+                "SoftwareName": "Contoso Office",
+                "SourceSize": 2048,
+                "SourceVersion": 1,
+                "Targeted": 2,
+                "NumberSuccess": 1,
+                "NumberErrors": 1,
+                "NumberInProgress": 0,
+                "NumberUnknown": 0,
+                "LastUpdateDate": _TS,
+            },
+            {
+                "PackageID": "DEM00101",
+                "SoftwareName": "Contoso Legacy Tool",
+                "SourceSize": 10,
+                "SourceVersion": 1,
+                "Targeted": 1,
+                "NumberSuccess": 1,
+                "NumberErrors": 0,
+                "NumberInProgress": 0,
+                "NumberUnknown": 0,
+                "LastUpdateDate": _OLD,
+            },
+        ],
+        "SMS_PackageStatusDistPointsSummarizer": [
+            {
+                "PackageID": "DEM00100",
+                "ServerNALPath": f'["Display=\\\\{server}\\"]MSWNET:["SMS_SITE={SITE}"]\\\\{server}\\',
+                "State": state,
+                "SiteCode": SITE,
+                "SourceVersion": 1,
+                "LastCopied": _TS,
+                "SummaryDate": _TS,
+            }
+            for server, state in (("dp01.demo.local", 0), ("dp02.demo.local", 3))
+        ],
+        "SMS_G_System_DCMDeploymentState": [
+            {
+                "ResourceID": rid,
+                "BaselineID": "ScopeId_DEMO/Baseline_1",
+                "CollectionID": "DEM00010",
+                "ComplianceState": state,
+            }
+            for rid, state in ((16777001, 1), (16777002, 3))
+        ],
+        "SMS_DCMDeploymentNonCompliantAssetDetails": [
+            {
+                "AssetID": 16777002,
+                "AssetName": "DEMO-PC-002",
+                "AssignmentID": 6001,
+                "BL_ID": 8001,
+                "BLName": "Demo - Disk encryption",
+                "CIName": "Demo - BitLocker",
+                "RuleName": "Drive C is encrypted",
+                "RuleSeverity": 3,
+            }
+        ],
+        "SMS_ConfigurationItemLatest": [
+            {
+                "CI_ID": ci_id,
+                "CIType_ID": kind,
+                "CIVersion": 1,
+                "LocalizedDisplayName": name,
+                "LocalizedDescription": "",
+                "IsEnabled": True,
+                "InUse": True,
+                "DateLastModified": _TS,
+            }
+            for ci_id, kind, name in (
+                (8101, 3, "Demo - BitLocker"),
+                (8001, 2, "Demo - Disk encryption"),
+            )
+        ],
+        "SMS_Query": [
+            {
+                "QueryID": "DEM00001",
+                "Name": "All demo systems",
+                "TargetClassName": "SMS_R_System",
+                "Expression": "select * from SMS_R_System",
+            }
+        ],
         "SMS_ConfigurationBaselineInfo": [
             {
                 "CI_ID": 8001,
+                "CI_UniqueID": "ScopeId_DEMO/Baseline_1",
                 "LocalizedDisplayName": "Demo - Disk encryption",
                 "CIVersion": 2,
                 "IsAssigned": True,

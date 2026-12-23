@@ -19,7 +19,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 
 | Tier | Enabled by | Status |
 |---|---|---|
-| `read` | default | 70 tools (68 verified, 2 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
+| `read` | default | 78 tools (76 verified, 2 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
 | `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
 
@@ -49,7 +49,7 @@ uvx sccm-mcp --demo     # explicit
 ```
 Giving only part of a connection (for example a username without `SCCM_MCP_SERVER`) is still an
 error, and `SCCM_MCP_DEMO=false` makes a missing server an error again.
-All tiers are on in demo mode (read, write, destructive and the unverified tools: all 75 tools),
+All tiers are on in demo mode (read, write, destructive and the unverified tools: all 83 tools),
 because nothing real can change. Set `SCCM_MCP_ENABLE_WRITE=false` (and the other two) to switch a
 tier off again. Demo data is not realistic ConfigMgr
 output and nothing proves a tool works on a real site; see the tool reference for what was verified.
@@ -269,6 +269,13 @@ All read tools are `readOnlyHint=true`. Values returned by ConfigMgr are untrust
 | `list_superseded_applications` | `wmi/SMS_ApplicationLatest` | "Which replaced applications are still deployed?" |
 | `get_baseline` | `wmi/SMS_ConfigurationBaselineInfo` | "What does this baseline check, and how compliant is it?" |
 | `find_devices_by_os_build` | `wmi/SMS_CombinedDeviceResources` | "Which devices are still on build 10.0.19045?" |
+| `get_site_maintenance_tasks` | `wmi/SMS_SCI_SQLTask` | "Is the site backup task enabled?" |
+| `list_content_status` | `wmi/SMS_ObjectContentExtraInfo` | "Which content failed to distribute?" |
+| `get_content_status` | `wmi/SMS_PackageStatusDistPointsSummarizer` | "Which distribution points have package ABC00012?" |
+| `get_device_compliance` | `wmi/SMS_G_System_DCMDeploymentState` | "Is this device compliant with its baselines?" |
+| `list_noncompliant_baseline_devices` | `wmi/SMS_DCMDeploymentNonCompliantAssetDetails` | "Who fails this baseline, and on which rule?" |
+| `list_configuration_items` | `wmi/SMS_ConfigurationItemLatest` | "Which configuration items exist?" |
+| `list_queries`, `get_query` | `wmi/SMS_Query` | "What does this saved query select?" |
 | `list_noncompliant_devices` | `wmi/SMS_UpdateComplianceStatus` (filtered by update) | "Which devices are missing this update?" |
 | `get_device_update_compliance` | `wmi/SMS_UpdateComplianceStatus` (always filtered by device) | "Which updates is PC-0001 missing?" |
 | `list_task_sequences` | `wmi/SMS_TaskSequencePackage` | "Which task sequences exist?" (no rows seen on the test sites yet) |
