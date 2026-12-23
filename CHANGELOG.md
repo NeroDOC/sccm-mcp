@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.23.0] - 2026-12-23
+
+### Added
+- Four read tools: `get_application`, `list_superseded_applications`, `get_baseline` and
+  `find_devices_by_os_build`.
+
 ## [0.22.0] - 2026-12-23
 
 ### Added

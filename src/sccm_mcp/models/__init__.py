@@ -184,6 +184,22 @@ class Application(_Model):
     last_modified: Str = Field(None, validation_alias="DateLastModified")
 
 
+class ApplicationDetail(Application):
+    manufacturer: Str = Field(None, validation_alias="Manufacturer")
+    is_superseded: bool | None = Field(None, validation_alias="IsSuperseded")
+    is_superseding: bool | None = Field(None, validation_alias="IsSuperseding")
+    is_deployed: bool | None = Field(None, validation_alias="IsDeployed")
+    has_content: bool | None = Field(None, validation_alias="HasContent")
+    created: Str = Field(None, validation_alias="DateCreated")
+    created_by: Str = Field(None, validation_alias="CreatedBy")
+    modified_by: Str = Field(None, validation_alias="LastModifiedBy")
+    deployment_types: int | None = Field(None, validation_alias="NumberOfDeploymentTypes")
+    dependent_task_sequences: int | None = Field(None, validation_alias="NumberOfDependentTS")
+    devices_with_failure: int | None = Field(None, validation_alias="NumberOfDevicesWithFailure")
+    users_with_app: int | None = Field(None, validation_alias="NumberOfUsersWithApp")
+    users_with_failure: int | None = Field(None, validation_alias="NumberOfUsersWithFailure")
+
+
 class Deployment(_Model):
     deployment_id: Str = Field(None, validation_alias="DeploymentID")
     assignment_id: int | None = Field(None, validation_alias="AssignmentID")
@@ -344,6 +360,26 @@ class ConfigurationBaseline(_Model):
     non_compliant: int | None = Field(None, validation_alias="NonComplianceCount")
     failed: int | None = Field(None, validation_alias="FailureCount")
     compliant_percentage: float | None = Field(None, validation_alias="CompliantPercentage")
+
+
+class BaselineDetail(ConfigurationBaseline):
+    description: Str = Field(None, validation_alias="LocalizedDescription")
+    is_enabled: bool | None = Field(None, validation_alias="IsEnabled")
+    in_use: bool | None = Field(None, validation_alias="InUse")
+    activated: int | None = Field(None, validation_alias="ActivatedCount")
+    created: Str = Field(None, validation_alias="DateCreated")
+    created_by: Str = Field(None, validation_alias="CreatedBy")
+    modified: Str = Field(None, validation_alias="DateLastModified")
+    modified_by: Str = Field(None, validation_alias="LastModifiedBy")
+
+
+class OsBuildDevice(_Model):
+    resource_id: int | None = Field(None, validation_alias="ResourceID")
+    name: Str = Field(None, validation_alias="Name")
+    os: Str = Field(None, validation_alias="DeviceOS")
+    os_build: Str = Field(None, validation_alias="DeviceOSBuild")
+    primary_user: Str = Field(None, validation_alias="PrimaryUser")
+    last_active: Str = Field(None, validation_alias="LastActiveTime")
 
 
 class BaselineAssignment(_Model):
