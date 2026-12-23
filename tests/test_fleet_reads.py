@@ -120,10 +120,42 @@ async def test_audit_log_newest_first_per_site(tmp_path: Path) -> None:
     mcp = build_server(s, ctx=ctx)
     out = await call(mcp, "get_audit_log", {"limit": 2})
     assert [e["n"] for e in out["entries"]] == [3, 2] and out["truncated"] is True
-    assert ctx.audit.tail(10, "a") is not None
-    assert [e["n"] for e in ctx.audit.tail(10, "a")[0]] == [3, 1]  # type: ignore[index]
+    # single site: entries carry no `site` binding, so asking for "default" must not hide them
+    out = await call(mcp, "get_audit_log", {"site": "default"})
+    assert len(out["entries"]) == 3
+    found = ctx.audit.tail(10, "a")
+    assert found is not None and [e["n"] for e in found[0]] == [3, 1]
 
 
 async def test_audit_log_on_stderr_is_explained(server: Any) -> None:
     out = await call(server, "get_audit_log")
     assert out["entries"] == [] and "SCCM_MCP_AUDIT_LOG_PATH" in out["notice"]
+
+
+@pytest.mark.parametrize("second_has_inventory", [True, False])
+async def test_compare_devices(
+    server: Any, api: respx.MockRouter, second_has_inventory: bool
+) -> None:
+    other = {**DEVICE, "ResourceId": 2, "Name": "PC-0002", "ClientVersion": "5.0"}
+    api.get("/wmi/SMS_R_System").mock(
+        side_effect=[
+            respx.MockResponse(200, json=_rows(DEVICE)),
+            respx.MockResponse(200, json=_rows(other)),
+        ]
+    )
+    api.get(url__regex=r".*ResourceCollectionMembership.*").respond(json=_rows())
+    soft = [{"ProductName": "App", "ProductVersion": "2"}, {"ProductName": "Extra"}]
+    api.get("/wmi/SMS_G_System_INSTALLED_SOFTWARE").mock(
+        side_effect=[
+            respx.MockResponse(200, json=_rows({"ProductName": "App", "ProductVersion": "1"})),
+            respx.MockResponse(200, json=_rows(*(soft if second_has_inventory else []))),
+        ]
+    )
+    out = await call(server, "compare_devices", {"first_name": "PC-0001", "second_name": "PC-0002"})
+    assert "client_version" in out["different_fields"]
+    assert out["complete"] is second_has_inventory
+    if second_has_inventory:
+        assert out["software_only_second"] == ["Extra"]
+        assert out["software_versions_differ"][0]["second"] == ["2"]
+    else:
+        assert "no software inventory" in out["notice"]

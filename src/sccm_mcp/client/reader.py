@@ -835,21 +835,32 @@ class Reader:
             software.append(products)
         a, b = software
         one, two = first.model_dump(), second.model_dump()
+        only_a, only_b = sorted(a.keys() - b.keys()), sorted(b.keys() - a.keys())
+        changed = [
+            SoftwareDifference(name=n, first=sorted(a[n]), second=sorted(b[n]))
+            for n in sorted(a.keys() & b.keys())
+            if a[n] != b[n]
+        ]
+        notes = []
+        if not (a and b):
+            complete = False
+            notes.append("A device has no software inventory visible.")
+        if max(len(only_a), len(only_b), len(changed)) > 200:
+            complete = False
+            notes.append("Software lists are cut at 200.")
+        if not complete and not notes:
+            notes.append("A collection or software list was cut; differences may be wrong.")
         return DeviceComparison(
             first=first,
             second=second,
             different_fields=sorted(k for k in one if one[k] != two[k]),
             collections_only_first=sorted(collections[0] - collections[1]),
             collections_only_second=sorted(collections[1] - collections[0]),
-            software_only_first=sorted(a.keys() - b.keys())[:200],
-            software_only_second=sorted(b.keys() - a.keys())[:200],
-            software_versions_differ=[
-                SoftwareDifference(name=n, first=sorted(a[n]), second=sorted(b[n]))
-                for n in sorted(a.keys() & b.keys())
-                if a[n] != b[n]
-            ][:200],
-            complete=complete and max(len(a.keys() - b.keys()), len(b.keys() - a.keys())) <= 200,
-            notice=None if a and b else "A device has no software inventory visible.",
+            software_only_first=only_a[:200],
+            software_only_second=only_b[:200],
+            software_versions_differ=changed[:200],
+            complete=complete,
+            notice=" ".join(notes) or None,
         )
 
     async def find_duplicate_devices(self) -> DuplicateDevices:

@@ -887,7 +887,7 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         days: Annotated[int, Field(ge=1, le=365, description="Look ahead this many days.")] = 14,
         site: Site = None,
     ) -> Deadlines:
-        """Enabled application and software update deployments whose deadline falls in the coming days."""
+        """Enabled application and software update deployments whose deadline falls in the coming days. Deadlines set in client local time are not converted and may be off by the time zone difference."""
         return await ctx.site(site).reader.list_upcoming_deadlines(days)
 
     @register_tool(mcp, ctx, name="get_audit_log", title="Get audit log", annotations=READ_ONLY)
@@ -895,7 +895,8 @@ def register(mcp: FastMCP[Any], ctx: AppContext) -> None:
         """Newest entries of this server's own audit log (plans and changes made through it); needs a log file."""
         if site:
             ctx.site(site)  # rejects an unknown name
-        found = ctx.audit.tail(limit or 25, site)
+        # Single-site entries carry no `site` field: filtering would hide all of them.
+        found = ctx.audit.tail(limit or 25, site if ctx.sites else None)
         if found is None:
             return AuditEntries(
                 entries=[],

@@ -22,9 +22,9 @@ a list (`device_names`).
 
 ## Done
 
-58 tools: 53 read, 4 write, 1 destructive. 55 are verified (46 on both test sites; the 8 newest
-site queries on one, the other was answering HTTP 503; `get_audit_log` reads a local file and is
-covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
+58 tools: 53 read, 4 write, 1 destructive. 55 are verified on the live sites (the 8 newest
+site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
+file and is covered by tests); 3 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
 ### Read
 | Domain | Tools |
