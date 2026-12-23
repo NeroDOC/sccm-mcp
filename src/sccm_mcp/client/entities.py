@@ -352,6 +352,7 @@ COMPONENT_STATUS = Entity(
             "Warnings",
             "Infos",
             "LastContacted",
+            "TallyInterval",
             "SiteCode",
         }
     ),
