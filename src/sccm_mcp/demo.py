@@ -4,7 +4,7 @@ No network access and no real site are involved: the HTTP client is given a ``Mo
 answers AdminService requests from the fixtures below. It lets anyone list and try every tool
 (including the two-step write flow) without a ConfigMgr installation, for example in a sandbox or
 a test drive. All names are invented. Filters are applied for ``eq``, ``lt``, ``gt``,
-``startswith`` and ``contains`` terms joined by ``and``; ``or`` groups are ignored (all rows match).
+``startswith`` and ``contains`` terms joined by ``and``, including parenthesised ``or`` groups.
 """
 
 from __future__ import annotations
@@ -307,7 +307,13 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
             if i != 16777002  # one device without a TPM
         ],
         "SMS_G_System_ENCRYPTABLE_VOLUME": [
-            {"ResourceID": i, "DeviceID": "\\\\?\\Volume{demo}", "TimeStamp": _TS} for i in ids
+            {
+                "ResourceID": i,
+                "DeviceID": "\\\\?\\Volume{demo}",
+                "ProtectionStatus": int(i != 16777002),
+                "TimeStamp": _TS,
+            }
+            for i in ids
         ],
         "SMS_UpdateComplianceStatus": [
             {
@@ -621,6 +627,72 @@ def _fixtures() -> dict[str, list[dict[str, Any]]]:
                 (8001, 2, "Demo - Disk encryption"),
             )
         ],
+        "SMS_CIRelation": [
+            {"RelationType": kind, "FromCIID": a, "ToCIID": b}
+            for kind, a, b in ((9, 100, 200), (9, 101, 201), (10, 200, 201), (15, 100, 101))
+        ],
+        "SMS_DeploymentType": [
+            {
+                "CI_ID": ci_id,
+                "LocalizedDisplayName": name,
+                "Technology": "MSI",
+                "PriorityInLatestApp": 1,
+                "IsLatest": True,
+                "IsEnabled": True,
+                "IsExpired": False,
+                "DateLastModified": _TS,
+            }
+            for ci_id, name in ((200, "Contoso Office - MSI"), (201, "Legacy Tool - MSI"))
+        ],
+        "SMS_CollectionSettings": [
+            {
+                "CollectionID": "DEM00010",
+                "CollectionVariables": [
+                    {"Name": "DemoChannel", "Value": "pilot", "IsMasked": False},
+                    {"Name": "DemoJoinPwd", "Value": "not-returned", "IsMasked": True},
+                ],
+            }
+        ],
+        "SMS_G_System_SERVICE": [
+            {
+                "ResourceID": i,
+                "Name": "Spooler",
+                "DisplayName": "Print Spooler",
+                "StartMode": "Auto",
+                "Status": "OK",
+                "StartName": "LocalSystem",
+                "ServiceType": "Own Process",
+            }
+            for i in ids
+        ],
+        "SMS_G_System_USER_PROFILE": [
+            {
+                "ResourceID": i,
+                "SID": "S-1-5-21-1-2-3-1001",
+                "LocalPath": "C:\\Users\\jdoe",
+                "Special": False,
+                "RoamingConfigured": False,
+                "HealthStatus": 0,
+            }
+            for i in ids
+        ],
+        "SMS_G_System_AntimalwareHealthStatus": [
+            {
+                "ResourceID": i,
+                "Enabled": True,
+                "AntivirusEnabled": True,
+                "AntispywareEnabled": True,
+                "RtpEnabled": i != 16777002,
+                "BehaviorMonitorEnabled": True,
+                "AntivirusSignatureVersion": "1.400.0.0",
+                "AntivirusSignatureAge": 1,
+                "AntivirusSignatureUpdateDateTime": _TS,
+                "EngineVersion": "1.1.0",
+                "LastQuickScanAge": 2,
+                "LastFullScanAge": 30,
+            }
+            for i in ids
+        ],
         "SMS_Query": [
             {
                 "QueryID": "DEM00001",
@@ -813,6 +885,11 @@ class DemoSite:
                 "CollectionNames": ["All Systems"],
             }
             return _json({"value": values[m.group(2)]})
+        if m := re.fullmatch(r"wmi/SMS_CollectionSettings\('(\w+)'\)", path):
+            rows = [
+                r for r in self.data["SMS_CollectionSettings"] if r["CollectionID"] == m.group(1)
+            ]
+            return _json({"value": copy.deepcopy(rows)}) if rows else _json({}, 404)
         if m := re.fullmatch(r"wmi/(\w+)\((\d+)\)", path):
             rows = [
                 r
@@ -912,38 +989,41 @@ def _literal(raw: str) -> Any:
 def _matches(row: dict[str, Any], flt: str) -> bool:
     if not flt:
         return True
-    if " or " in flt:  # a lone OR group is evaluated; mixed with AND it is not filtered
-        if " and " in flt:
-            return True
-        return any(_matches(row, part) for part in flt.strip("()").split(" or "))
-    for term in flt.split(" and "):
-        term = term.strip().strip("()")
-        if f := _FUNC.fullmatch(term):
-            value = str(row.get(f.group(2)) or "").lower()
-            needle = f.group(3).replace("\\\\", "\\").lower()
-            if not (value.startswith(needle) if f.group(1) == "startswith" else needle in value):
+    # Terms joined by "and"; a term may be a parenthesised "or" group.
+    return all(
+        any(_holds(row, alt) for alt in term.strip().strip("()").split(" or "))
+        for term in flt.split(" and ")
+    )
+
+
+def _holds(row: dict[str, Any], term: str) -> bool:
+    term = term.strip().strip("()")
+    if f := _FUNC.fullmatch(term):
+        value = str(row.get(f.group(2)) or "").lower()
+        needle = f.group(3).replace("\\\\", "\\").lower()
+        if not (value.startswith(needle) if f.group(1) == "startswith" else needle in value):
+            return False
+    elif t := _TERM.fullmatch(term):
+        field, op, want = t.group(1), t.group(2), _literal(t.group(3))
+        have = row.get(field)
+        if have is None and op != "eq":
+            return False
+        if isinstance(have, bool) or isinstance(want, bool):
+            if bool(have) != bool(want):
                 return False
-        elif t := _TERM.fullmatch(term):
-            field, op, want = t.group(1), t.group(2), _literal(t.group(3))
-            have = row.get(field)
-            if have is None and op != "eq":
+        elif op == "eq":
+            if str(have).lower() != str(want).lower():
                 return False
-            if isinstance(have, bool) or isinstance(want, bool):
-                if bool(have) != bool(want):
-                    return False
-            elif op == "eq":
-                if str(have).lower() != str(want).lower():
-                    return False
-            elif (
-                op == "lt" and not str(have) < str(want)
-                if isinstance(want, str)
-                else op == "lt" and not have < want
-            ) or (
-                op == "gt" and not str(have) > str(want)
-                if isinstance(want, str)
-                else op == "gt" and not have > want
-            ):
-                return False
+        elif (
+            op == "lt" and not str(have) < str(want)
+            if isinstance(want, str)
+            else op == "lt" and not have < want
+        ) or (
+            op == "gt" and not str(have) > str(want)
+            if isinstance(want, str)
+            else op == "gt" and not have > want
+        ):
+            return False
     return True
 
 

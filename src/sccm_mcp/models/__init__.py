@@ -966,3 +966,80 @@ class MissingDevices(BaseModel):
     total: int
     checked: int = Field(description="Clients with hardware inventory that were compared")
     has_more: bool
+
+
+class DeploymentType(_Model):
+    ci_id: int | None = Field(None, validation_alias="CI_ID")
+    name: Str = Field(None, validation_alias="LocalizedDisplayName")
+    technology: Str = Field(None, validation_alias="Technology")
+    priority: int | None = Field(None, validation_alias="PriorityInLatestApp")
+    is_enabled: bool | None = Field(None, validation_alias="IsEnabled")
+    is_expired: bool | None = Field(None, validation_alias="IsExpired")
+    modified: Str = Field(None, validation_alias="DateLastModified")
+
+
+class RelatedApplication(_Model):
+    ci_id: int | None = Field(None, validation_alias="CI_ID")
+    name: Str = Field(None, validation_alias="LocalizedDisplayName")
+    version: Str = Field(None, validation_alias="SoftwareVersion")
+
+
+class ApplicationDependencies(BaseModel):
+    ci_id: int
+    depends_on: list[RelatedApplication]
+    required_by: list[RelatedApplication]
+    supersedes: list[RelatedApplication]
+    superseded_by: list[RelatedApplication]
+
+
+class CollectionVariable(_Model):
+    name: Str = Field(None, validation_alias="Name")
+    is_masked: bool | None = Field(None, validation_alias="IsMasked")
+
+
+class CollectionVariables(BaseModel):
+    collection_id: str
+    variables: list[CollectionVariable] = Field(description="Names only; values are not returned")
+
+
+class DeviceService(_Model):
+    name: Str = Field(None, validation_alias="Name")
+    display_name: Str = Field(None, validation_alias="DisplayName")
+    start_mode: Str = Field(None, validation_alias="StartMode")
+    state: Str = Field(None, validation_alias="Status")
+    account: Str = Field(None, validation_alias="StartName")
+
+
+class DeviceProfile(_Model):
+    sid: Str = Field(None, validation_alias="SID")
+    path: Str = Field(None, validation_alias="LocalPath")
+    special: bool | None = Field(None, validation_alias="Special")
+    roaming: bool | None = Field(None, validation_alias="RoamingConfigured")
+    health_status: int | None = Field(None, validation_alias="HealthStatus")
+
+
+class DefenderStatus(_Model):
+    enabled: bool | None = Field(None, validation_alias="Enabled")
+    antivirus_enabled: bool | None = Field(None, validation_alias="AntivirusEnabled")
+    antispyware_enabled: bool | None = Field(None, validation_alias="AntispywareEnabled")
+    real_time_protection: bool | None = Field(None, validation_alias="RtpEnabled")
+    behavior_monitor: bool | None = Field(None, validation_alias="BehaviorMonitorEnabled")
+    signature_version: Str = Field(None, validation_alias="AntivirusSignatureVersion")
+    signature_age_days: int | None = Field(None, validation_alias="AntivirusSignatureAge")
+    signature_updated: Str = Field(None, validation_alias="AntivirusSignatureUpdateDateTime")
+    engine_version: Str = Field(None, validation_alias="EngineVersion")
+    quick_scan_age_days: int | None = Field(None, validation_alias="LastQuickScanAge")
+    full_scan_age_days: int | None = Field(None, validation_alias="LastFullScanAge")
+
+
+class EncryptableVolume(_Model):
+    volume: Str = Field(None, validation_alias="DeviceID")
+    protection_status: int | None = Field(
+        None, validation_alias="ProtectionStatus", description="0=off, 1=on, 2=unknown"
+    )
+
+
+class UserDevice(_Model):
+    resource_id: int | None = Field(None, validation_alias="ResourceID")
+    name: Str = Field(None, validation_alias="Name")
+    primary_users: Str = Field(None, validation_alias="PrimaryUser")

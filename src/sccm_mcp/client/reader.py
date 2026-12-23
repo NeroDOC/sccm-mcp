@@ -5,6 +5,7 @@ Everything here is GET-only (it only holds a ``ReadClient``).
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import ipaddress
 import re
@@ -37,6 +38,7 @@ from sccm_mcp.models import (
     AppDeployment,
     AppDeploymentResult,
     Application,
+    ApplicationDependencies,
     ApplicationDetail,
     AutoDeploymentRule,
     BaselineAssignment,
@@ -52,6 +54,8 @@ from sccm_mcp.models import (
     CollectionRelation,
     CollectionRule,
     CollectionRules,
+    CollectionVariable,
+    CollectionVariables,
     ComponentStatus,
     ConfigurationBaseline,
     ConfigurationItem,
@@ -61,10 +65,12 @@ from sccm_mcp.models import (
     ContentStatus,
     Deadline,
     Deadlines,
+    DefenderStatus,
     Deployment,
     DeploymentDetail,
     DeploymentResult,
     DeploymentResults,
+    DeploymentType,
     Device,
     DeviceBatch,
     DeviceComparison,
@@ -72,12 +78,15 @@ from sccm_mcp.models import (
     DeviceDeployments,
     DeviceHardware,
     DeviceName,
+    DeviceProfile,
     DeviceSecurity,
+    DeviceService,
     DeviceTimeline,
     Disk,
     DistributionPoint,
     DuplicateDevice,
     DuplicateDevices,
+    EncryptableVolume,
     FleetSummary,
     Folder,
     HardwareModelReport,
@@ -95,6 +104,7 @@ from sccm_mcp.models import (
     OsBuildDevice,
     Page,
     PrimaryUser,
+    RelatedApplication,
     SavedQuery,
     SavedQueryDetail,
     SecurityScope,
@@ -120,6 +130,7 @@ from sccm_mcp.models import (
     User,
     UserDeployments,
     UserDetail,
+    UserDevice,
     VersionCount,
 )
 
@@ -517,6 +528,154 @@ class Reader:
         if not page.items:
             raise NotFoundError(f"No query {query_id}.")
         return page.items[0]
+
+    async def _related(self, relation: int, column: str, ids: list[int]) -> list[tuple[int, int]]:
+        """(FromCIID, ToCIID) of one relation type where ``column`` is any of ``ids``."""
+        pairs: list[tuple[int, int]] = []
+        for start in range(0, len(ids), 50):
+            rows, _ = await self._scan(
+                ent.CI_RELATION,
+                ["FromCIID", "ToCIID"],
+                where=[
+                    Eq("RelationType", relation),
+                    AnyOf(tuple(Eq(column, i) for i in ids[start : start + 50])),
+                ],
+            )
+            pairs += [(r["FromCIID"], r["ToCIID"]) for r in rows]
+        return pairs
+
+    async def _current(self, entity: Entity, model: type[M], ids: set[int]) -> list[M]:
+        """Rows of ``entity`` for these CI_IDs; IDs of old revisions are not found."""
+        wanted = sorted(ids)
+        found: list[M] = []
+        for start in range(0, len(wanted), 50):
+            where: list[Clause] = [AnyOf(tuple(Eq("CI_ID", i) for i in wanted[start : start + 50]))]
+            found += (await self._query(entity, model, where=where, limit=50)).items
+        return found
+
+    # SMS_CIRelation type codes are not documented; they were matched against the
+    # application and deployment type flags of a live site: 9 app to deployment type,
+    # 10 deployment type depends on deployment type, 15 app supersedes app.
+    async def list_deployment_types(self, ci_id: int) -> list[DeploymentType]:
+        await self.get_application(ci_id)
+        ids = {to for _, to in await self._related(9, "FromCIID", [ci_id])}
+        found = await self._current(ent.DEPLOYMENT_TYPE, DeploymentType, ids)
+        return sorted(found, key=lambda d: d.priority or 0)
+
+    async def get_application_dependencies(self, ci_id: int) -> ApplicationDependencies:
+        # Each query takes a second or two on a live site, so independent ones run together.
+        _, types, replaced, replacing = await asyncio.gather(
+            self.get_application(ci_id),
+            self._related(9, "FromCIID", [ci_id]),
+            self._related(15, "FromCIID", [ci_id]),
+            self._related(15, "ToCIID", [ci_id]),
+        )
+        own = [to for _, to in types]
+
+        async def apps(ids: set[int]) -> list[RelatedApplication]:
+            return await self._current(ent.APPLICATION, RelatedApplication, ids - {ci_id})
+
+        async def owners(dt_ids: set[int]) -> list[RelatedApplication]:
+            pairs = await self._related(9, "ToCIID", sorted(dt_ids))
+            return await apps({app for app, _ in pairs})
+
+        needs, needed = await asyncio.gather(
+            self._related(10, "FromCIID", own), self._related(10, "ToCIID", own)
+        )
+        depends_on, required_by, supersedes, superseded_by = await asyncio.gather(
+            owners({to for _, to in needs}),
+            owners({frm for frm, _ in needed}),
+            apps({to for _, to in replaced}),
+            apps({frm for frm, _ in replacing}),
+        )
+        return ApplicationDependencies(
+            ci_id=ci_id,
+            depends_on=depends_on,
+            required_by=required_by,
+            supersedes=supersedes,
+            superseded_by=superseded_by,
+        )
+
+    async def get_collection_variables(self, collection_id: str) -> CollectionVariables:
+        cid = validate_collection_id(collection_id)
+        await self.get_collection(cid)
+        try:  # variables are a lazy property, returned only by the key URL form
+            rows = _rows(await self._c.get(f"wmi/SMS_CollectionSettings('{cid}')", {}))
+        except NotFoundError:  # a collection without any settings has no object
+            rows = []
+        raw = (rows[0].get("CollectionVariables") or []) if rows else []
+        return CollectionVariables(
+            collection_id=cid,
+            variables=[CollectionVariable.model_validate(v) for v in raw],
+        )
+
+    async def get_device_services(
+        self,
+        resource_id: int,
+        *,
+        name_contains: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> Page[DeviceService]:
+        # Always filtered by device: the unfiltered inventory table times out.
+        where: list[Clause] = [Eq("ResourceID", validate_id(resource_id))]
+        if name_contains:
+            where.append(Contains("DisplayName", name_contains))
+        return await self._query(
+            ent.SERVICE, DeviceService, where=where, limit=limit, offset=offset
+        )
+
+    async def get_device_profiles(
+        self, resource_id: int, *, limit: int | None = None, offset: int = 0
+    ) -> Page[DeviceProfile]:
+        return await self._query(
+            ent.USER_PROFILE,
+            DeviceProfile,
+            where=[Eq("ResourceID", validate_id(resource_id))],
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_device_defender(self, resource_id: int) -> DefenderStatus:
+        page = await self._query(
+            ent.DEFENDER,
+            DefenderStatus,
+            where=[Eq("ResourceID", validate_id(resource_id))],
+            limit=1,
+        )
+        if not page.items:
+            raise NotFoundError(f"No Defender status for device {resource_id}.")
+        return page.items[0]
+
+    async def get_device_bitlocker(self, resource_id: int) -> list[EncryptableVolume]:
+        page = await self._query(
+            ent.BITLOCKER,
+            EncryptableVolume,
+            where=[Eq("ResourceID", validate_id(resource_id))],
+            limit=50,
+        )
+        return page.items
+
+    async def get_user_devices(self, user: str) -> list[UserDevice]:
+        rows, cut = await self._scan(
+            ent.COMBINED_DEVICE,
+            ["ResourceID", "Name", "PrimaryUser"],
+            where=[Contains("PrimaryUser", user)],
+        )
+        if cut:
+            raise ValidationFailure("Too many devices match; give the full DOMAIN\\user.")
+        wanted = user.lower()
+
+        def is_user(entry: str) -> bool:
+            entry = entry.strip().lower()
+            return entry == wanted or ("\\" not in wanted and entry.split("\\")[-1] == wanted)
+
+        # PrimaryUser is a comma-separated list, and "contoso\\al" is inside "contoso\\alex".
+        return [
+            UserDevice.model_validate(r)
+            for r in rows
+            if any(is_user(e) for e in str(r.get("PrimaryUser")).split(","))
+        ]
 
     async def list_deployments(
         self, *, collection_id: str | None = None, limit: int | None = None, offset: int = 0

@@ -13,6 +13,7 @@ from sccm_mcp.models import (
     Administrator,
     AppDeployment,
     Application,
+    ApplicationDependencies,
     ApplicationDetail,
     AuditEntries,
     AutoDeploymentRule,
@@ -26,6 +27,7 @@ from sccm_mcp.models import (
     CollectionDetail,
     CollectionMember,
     CollectionRules,
+    CollectionVariables,
     ComponentStatus,
     ConfigurationBaseline,
     ConfigurationItem,
@@ -33,19 +35,24 @@ from sccm_mcp.models import (
     ContentDetail,
     ContentStatus,
     Deadlines,
+    DefenderStatus,
     Deployment,
     DeploymentDetail,
     DeploymentResults,
+    DeploymentType,
     Device,
     DeviceBatch,
     DeviceComparison,
     DeviceCompliance,
     DeviceDeployments,
     DeviceHardware,
+    DeviceProfile,
     DeviceSecurity,
+    DeviceService,
     DeviceTimeline,
     DistributionPoint,
     DuplicateDevices,
+    EncryptableVolume,
     FleetSummary,
     Folder,
     HardwareModelReport,
@@ -87,6 +94,7 @@ from sccm_mcp.models import (
     User,
     UserDeployments,
     UserDetail,
+    UserDevice,
 )
 from sccm_mcp.tools.common import (
     READ_ONLY,
@@ -551,6 +559,115 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
     ) -> MissingDevices:
         """Clients that report no TPM (virtual machines included). Only clients with hardware inventory are compared."""
         return await ctx.site(site).reader.find_devices_without_tpm(limit=limit, offset=offset)
+
+    @register_tool(
+        mcp, ctx, name="list_deployment_types", title="List deployment types", annotations=READ_ONLY
+    )
+    async def list_deployment_types(
+        ci_id: ResourceId,
+        site: Site = None,
+    ) -> list[DeploymentType]:
+        """Deployment types of an application in priority order; ci_id from list_applications."""
+        return await ctx.site(site).reader.list_deployment_types(ci_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_application_dependencies",
+        title="Get application dependencies",
+        annotations=READ_ONLY,
+    )
+    async def get_application_dependencies(
+        ci_id: ResourceId,
+        site: Site = None,
+    ) -> ApplicationDependencies:
+        """Applications this one depends on, is required by, supersedes or is superseded by. Relation codes are undocumented and were inferred from a live site."""
+        return await ctx.site(site).reader.get_application_dependencies(ci_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_collection_variables",
+        title="Get collection variables",
+        annotations=READ_ONLY,
+    )
+    async def get_collection_variables(
+        collection_id: CollectionId,
+        site: Site = None,
+    ) -> CollectionVariables:
+        """Names of a collection's variables and whether each is masked. Values are never returned."""
+        return await ctx.site(site).reader.get_collection_variables(collection_id)
+
+    @register_tool(
+        mcp, ctx, name="get_device_services", title="Get device services", annotations=READ_ONLY
+    )
+    async def get_device_services(
+        resource_id: ResourceId,
+        name_contains: NameFragment | None = None,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[DeviceService]:
+        """Windows services from hardware inventory."""
+        return await ctx.site(site).reader.get_device_services(
+            resource_id, name_contains=name_contains, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_profiles",
+        title="Get device user profiles",
+        annotations=READ_ONLY,
+    )
+    async def get_device_profiles(
+        resource_id: ResourceId,
+        limit: Limit = None,
+        offset: Offset = 0,
+        site: Site = None,
+    ) -> Page[DeviceProfile]:
+        """User profiles present on the device, from hardware inventory."""
+        return await ctx.site(site).reader.get_device_profiles(
+            resource_id, limit=limit, offset=offset
+        )
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_defender",
+        title="Get device Defender status",
+        annotations=READ_ONLY,
+    )
+    async def get_device_defender(
+        resource_id: ResourceId,
+        site: Site = None,
+    ) -> DefenderStatus:
+        """Microsoft Defender protection and signature state from hardware inventory."""
+        return await ctx.site(site).reader.get_device_defender(resource_id)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="get_device_bitlocker",
+        title="Get device BitLocker status",
+        annotations=READ_ONLY,
+    )
+    async def get_device_bitlocker(
+        resource_id: ResourceId,
+        site: Site = None,
+    ) -> list[EncryptableVolume]:
+        """BitLocker protection per volume. An empty list means no volume was inventoried."""
+        return await ctx.site(site).reader.get_device_bitlocker(resource_id)
+
+    @register_tool(
+        mcp, ctx, name="get_user_devices", title="Get user devices", annotations=READ_ONLY
+    )
+    async def get_user_devices(
+        user: UserRef,
+        site: Site = None,
+    ) -> list[UserDevice]:
+        """Devices that have this person as a primary user; DOMAIN\\\\user or the bare user name."""
+        return await ctx.site(site).reader.get_user_devices(user)
 
     # --- verified live against a real site (rows returned, filters and paging work) ---
     @register_tool(
