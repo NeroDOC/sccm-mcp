@@ -32,6 +32,9 @@ READ_CALLS: dict[str, dict[str, Any]] = {
     "list_upcoming_deadlines": {},
     "get_audit_log": {},
     "get_site_info": {},
+    "get_deployment": {"deployment_id": "{AAAAAAAA-2222-3333-4444-555555555555}"},
+    "get_software_update": {"article_id": "KB5000001"},
+    "list_noncompliant_devices": {"update_id": 9000},
     "get_collection": {"collection_id": "DEM00010"},
     "list_unapproved_or_blocked_devices": {},
     "get_user": {"name": "contoso\\jdoe"},
@@ -109,7 +112,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 68 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 71 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}
@@ -121,7 +124,7 @@ async def test_demo_tiers_can_still_be_switched_off() -> None:
     s = demo_settings(enable_write=False, enable_destructive=False, enable_unverified=False)
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 61 and "delete_devices" not in names
+    assert len(names) == 64 and "delete_devices" not in names
 
 
 def test_tiers_stay_off_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,3 +208,21 @@ async def test_names_with_parentheses_and_domain_pass_the_tool_schema() -> None:
     await call(mcp, "list_applications", {"name_contains": "Tool (x64) C++"})
     user = await call(mcp, "get_user", {"name": "contoso\\jdoe"})
     assert user["user_name"] == "jdoe"
+
+
+async def test_demo_update_and_deployment_reads() -> None:
+    s = demo_settings()
+    mcp = build_server(s, ctx=build_context(s))
+    out = await call(mcp, "list_noncompliant_devices", {"update_id": 9000})
+    assert out["items"] and all(d["device_name"].startswith("DEMO-") for d in out["items"])
+    [update] = await call(mcp, "get_software_update", {"article_id": "KB5000001"})
+    assert update["ci_id"] == 9000 and update["title"] and update["percent_compliant"] == 50.0
+    dep = await call(
+        mcp, "get_deployment", {"deployment_id": "AAAAAAAA-2222-3333-4444-555555555555"}
+    )
+    assert dep["software_name"] == "Contoso Office"
+    for guid in ("AAAAAAAA-2222-3333-4444-555555555555", "11111111-2222-3333-4444-555555555555"):
+        res = await call(
+            mcp, "get_deployment_results", {"deployment_id": guid, "resource_id": 16777002}
+        )
+        assert [r["device_id"] for r in res["results"]["items"]] == [16777002]

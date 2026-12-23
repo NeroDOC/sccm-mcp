@@ -53,6 +53,7 @@ from sccm_mcp.models import (
     Deadline,
     Deadlines,
     Deployment,
+    DeploymentDetail,
     DeploymentResult,
     DeploymentResults,
     Device,
@@ -72,6 +73,7 @@ from sccm_mcp.models import (
     LowDiskDevice,
     MyPermissions,
     NetworkAdapter,
+    NoncompliantDevice,
     Page,
     PrimaryUser,
     SecurityScope,
@@ -83,6 +85,7 @@ from sccm_mcp.models import (
     SoftwareDifference,
     SoftwareHit,
     SoftwareUpdate,
+    SoftwareUpdateDetail,
     StaleDevice,
     TaskSequence,
     TimelineEvent,
@@ -373,11 +376,56 @@ class Reader:
             ent.DEPLOYMENT, Deployment, where=where, limit=limit, offset=offset
         )
 
+    async def get_deployment(self, deployment_id: str) -> DeploymentDetail:
+        did = deployment_id.strip()
+        if _GUID.fullmatch(did):
+            did = "{" + did.strip("{}") + "}"
+        page = await self._query(
+            ent.DEPLOYMENT_DETAIL, DeploymentDetail, where=[Eq("DeploymentID", did)], limit=1
+        )
+        if not page.items:
+            raise NotFoundError(f"No deployment {did}.")
+        return page.items[0]
+
+    async def get_software_update(
+        self, *, update_id: int | None = None, article_id: str | None = None
+    ) -> list[SoftwareUpdateDetail]:
+        if (update_id is None) == (article_id is None):
+            raise ValidationFailure("Provide exactly one of update_id or article_id.")
+        clause = (
+            Eq("CI_ID", validate_id(update_id))
+            if update_id is not None
+            else Eq("ArticleID", (article_id or "").upper().removeprefix("KB"))
+        )
+        page = await self._query(
+            ent.SOFTWARE_UPDATE_DETAIL, SoftwareUpdateDetail, where=[clause], limit=50
+        )
+        if not page.items:
+            raise NotFoundError(f"No software update {update_id or article_id}.")
+        return page.items
+
+    async def list_noncompliant_devices(
+        self, update_id: int, *, limit: int | None = None, offset: int = 0
+    ) -> Page[NoncompliantDevice]:
+        # Always filtered by CI_ID: the unfiltered table times the site out.
+        page = await self._query(
+            ent.UPDATE_COMPLIANCE,
+            NoncompliantDevice,
+            where=[Eq("CI_ID", validate_id(update_id)), Eq("Status", 2)],
+            limit=limit,
+            offset=offset,
+        )
+        names = await self._device_names([d.device_id for d in page.items if d.device_id])
+        for d in page.items:
+            d.device_name = names.get(d.device_id or 0)
+        return page
+
     async def get_deployment_results(
         self,
         deployment_id: str,
         *,
         status_code: int | None = None,
+        resource_id: int | None = None,
         limit: int | None = None,
         offset: int = 0,
     ) -> DeploymentResults:
@@ -403,6 +451,9 @@ class Reader:
         where: list[Clause] = [Eq("AssignmentID", dep.assignment_id)]
         if status_code is not None:
             where.append(Eq("StatusType", status_code))
+        if resource_id is not None:
+            column = "MachineID" if kind == "application" else "ResourceID"
+            where.append(Eq(column, validate_id(resource_id)))
         if kind == "application":
             results: Any = await self._query(
                 ent.DEPLOYMENT_APP_RESULT,
@@ -754,19 +805,21 @@ class Reader:
         )
 
     async def _device_names(self, resource_ids: list[int]) -> dict[int, str | None]:
-        if not resource_ids:
-            return {}
-        data = await self._c.get(
-            ent.DEVICE_ACTIVITY.path,
-            build_params(
-                ent.DEVICE_ACTIVITY,
-                select=["ResourceID", "Name"],
-                where=[AnyOf(tuple(Eq("ResourceID", validate_id(i)) for i in resource_ids))],
-                top=len(resource_ids),
-                max_top=max(len(resource_ids), 1),
-            ),
-        )
-        return {r["ResourceID"]: r.get("Name") for r in _rows(data) if "ResourceID" in r}
+        names: dict[int, str | None] = {}
+        for start in range(0, len(resource_ids), 50):  # keeps the $filter URL short
+            chunk = resource_ids[start : start + 50]
+            data = await self._c.get(
+                ent.DEVICE_ACTIVITY.path,
+                build_params(
+                    ent.DEVICE_ACTIVITY,
+                    select=["ResourceID", "Name"],
+                    where=[AnyOf(tuple(Eq("ResourceID", validate_id(i)) for i in chunk))],
+                    top=len(chunk),
+                    max_top=len(chunk),
+                ),
+            )
+            names |= {r["ResourceID"]: r.get("Name") for r in _rows(data) if "ResourceID" in r}
+        return names
 
     async def find_devices_with_software(
         self, product: str, *, limit: int | None = None
