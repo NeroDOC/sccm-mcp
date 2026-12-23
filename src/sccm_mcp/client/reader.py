@@ -656,12 +656,11 @@ class Reader:
             group_id = rows[0]["AssignedUpdateGroup"]
         gid = validate_id(group_id or 0)
         # Relation type 1 is group to update; it matched AssignedCIs on a live site.
-        deployed, named, related = await asyncio.gather(
-            self._query(
+        (deployed, cut), named, related = await asyncio.gather(
+            self._scan(
                 ent.UPDATE_GROUP_ASSIGNMENT,
-                UpdateGroupDeployment,
+                sorted(ent.UPDATE_GROUP_ASSIGNMENT.fields),
                 where=[Eq("AssignedUpdateGroup", gid)],
-                limit=50,
             ),
             self._current(ent.UPDATE_GROUP, UpdateGroup, {gid}),
             self._related(1, "FromCIID", [gid]),
@@ -677,14 +676,15 @@ class Reader:
         return UpdateGroupDetail(
             group_id=gid,
             name=named[0].name if named else None,
-            deployments=deployed.items,
+            deployments=[UpdateGroupDeployment.model_validate(d) for d in deployed],
             updates=Page(
                 items=found,
                 count=len(found),
                 offset=offset,
                 truncated=more,
                 next_offset=offset + size if more else None,
-                notice=f"The group has {len(ids)} updates.",
+                notice=f"The group has {len(ids)} updates."
+                + (" Only the first 5000 deployments are listed." if cut else ""),
             ),
         )
 
