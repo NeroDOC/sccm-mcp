@@ -10,6 +10,8 @@ import pytest
 import respx
 from mcp.server.mcpserver.exceptions import ToolError
 
+from sccm_mcp import demo
+from sccm_mcp.config import Settings
 from sccm_mcp.server import build_context, build_server
 from tests.conftest import DEVICE, call, make_settings
 
@@ -145,3 +147,37 @@ async def test_device_ids_or_names_not_both_not_neither(
         await call(mcp, "delete_devices", {"device_names": ["NOPE"]})
     with pytest.raises(ToolError, match="limit"):  # counted before any lookup
         await call(serve(tmp_path, max_targets=1), "delete_devices", {"device_names": ["A", "B"]})
+
+
+def demo_server(tmp_path: Path, **kw: Any) -> Any:
+    demo.reset()
+    s = Settings(demo=True, audit_log_path=tmp_path / "a.jsonl", **kw)
+    return build_server(s, ctx=build_context(s))
+
+
+async def test_cleanup_stale_devices_previews_then_deletes(tmp_path: Path) -> None:
+    mcp = demo_server(tmp_path)
+    plan = await call(mcp, "cleanup_stale_devices", {})
+    assert [t["name"] for t in plan["targets"]] == ["DEMO-OLD-003"]
+    assert plan["status"] == "planned"
+    token = plan["confirmation_token"]
+    with pytest.raises(ToolError, match="plan changed"):
+        await call(mcp, "cleanup_stale_devices", {"days": 100, "confirmation_token": token})
+    done = await call(mcp, "cleanup_stale_devices", {"confirmation_token": token})
+    assert done["resulting_state"]["deleted"] == [16777003]
+    with pytest.raises(ToolError, match="No device unseen"):
+        await call(mcp, "cleanup_stale_devices", {})
+
+
+async def test_cleanup_skips_computers_seen_by_active_directory(tmp_path: Path) -> None:
+    mcp = demo_server(tmp_path)
+    for row in demo._SITE.data["SMS_CombinedDeviceResources"]:
+        if row["ResourceID"] == 16777003:
+            row["ADLastLogonTime"] = "2099-01-01T00:00:00Z"
+    with pytest.raises(ToolError, match="Skipped 1, recent Active Directory logon: DEMO-OLD-003"):
+        await call(mcp, "cleanup_stale_devices", {})
+
+
+async def test_cleanup_refuses_short_windows(tmp_path: Path) -> None:
+    with pytest.raises(ToolError):
+        await call(demo_server(tmp_path), "cleanup_stale_devices", {"days": 7})

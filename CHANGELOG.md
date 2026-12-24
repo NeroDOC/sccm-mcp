@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.29.0] - 2026-12-24
+
+### Added
+- `cleanup_stale_devices` (destructive, unverified): deletes one previewed batch of clients not
+  seen for N days (at least 30), skipping active clients, computers with a recent Active Directory
+  logon and devices outside the allow-list.
+- `list_stale_devices` returns `active`.
+
 ## [0.28.1] - 2026-12-24
 
 ### Fixed
