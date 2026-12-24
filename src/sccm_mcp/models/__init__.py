@@ -429,6 +429,7 @@ class StaleDevice(_Model):
     resource_id: int | None = Field(None, validation_alias="ResourceID")
     name: Str = Field(None, validation_alias="Name")
     has_client: bool | None = Field(None, validation_alias="IsClient")
+    active: bool | None = Field(None, validation_alias="IsActive")
     last_active: Str = Field(None, validation_alias="LastActiveTime")
     last_ad_logon: Str = Field(None, validation_alias="ADLastLogonTime")
     last_logon_user: Str = Field(None, validation_alias="LastLogonUser")

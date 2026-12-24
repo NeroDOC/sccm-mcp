@@ -9,7 +9,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from sccm_mcp.context import AppContext
-from sccm_mcp.operations import DeleteDevices
+from sccm_mcp.operations import CleanupStaleDevices, DeleteDevices
 from sccm_mcp.tools.common import Site, register_tool, resolve_device_ids, two_step
 
 DeleteIds = Annotated[
@@ -28,6 +28,9 @@ DeleteNames = Annotated[
 IncludeActive = Annotated[
     bool,
     Field(description="Also delete devices whose ConfigMgr client is active (default: refuse)."),
+]
+Days = Annotated[
+    int, Field(ge=30, le=3650, description="Only clients not seen for at least this many days.")
 ]
 Token = Annotated[
     str | None,
@@ -60,3 +63,26 @@ def register(mcp: MCPServer[Any], ctx: AppContext) -> None:
         ids = await resolve_device_ids(c, resource_ids, device_names)
         params = DeleteDevices.normalize(ids, include_active)
         return await two_step(c.runner, DeleteDevices(c), params, confirmation_token)
+
+    @register_tool(
+        mcp,
+        ctx,
+        name="cleanup_stale_devices",
+        title="Clean up stale devices",
+        verified=False,  # the test site has no client unseen long enough to delete
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=True,
+            idempotent_hint=False,
+            open_world_hint=False,
+        ),
+    )
+    async def cleanup_stale_devices(
+        days: Days = 90,
+        confirmation_token: Token = None,
+        site: Site = None,
+    ) -> dict[str, Any]:
+        """Delete one batch of ConfigMgr clients not seen for N days (irreversible), in two steps: call without confirmation_token to get the list of devices (nothing changes) and a token, then call again with the same days and the token to delete exactly that list. Skips active clients, computers with a recent Active Directory logon and devices outside the allow-list. Never touches devices without a client."""
+        c = ctx.site(site)
+        params = CleanupStaleDevices.normalize(days)
+        return await two_step(c.runner, CleanupStaleDevices(c), params, confirmation_token)
