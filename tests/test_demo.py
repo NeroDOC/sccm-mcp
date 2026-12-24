@@ -146,7 +146,7 @@ async def test_demo_enables_every_tier_by_default() -> None:
     assert s.enable_write and s.enable_destructive and s.enable_unverified
     mcp = build_server(s, ctx=build_context(s))
     names = {t.name for t in await mcp.list_tools()}
-    assert len(names) == 105 and {"delete_devices", "create_collection"} <= names
+    assert len(names) == 106 and {"delete_devices", "create_collection"} <= names
     # the unverified tools answer from the fixtures too
     plan = await call(
         mcp, "create_collection", {"name": "Demo - new", "limiting_collection_id": "DEM00010"}

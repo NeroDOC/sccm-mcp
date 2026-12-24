@@ -21,7 +21,7 @@ site through the ConfigMgr **AdminService** (REST/OData). Safety is a first-clas
 |---|---|---|
 | `read` | default | 100 tools (93 verified, 7 unverified): devices and inventory, fleet reports, collections and their rules, applications, deployments and results, software updates and compliance, baselines, site health, users, administration. See the [tool reference](#tool-reference) |
 | `write` | `SCCM_MCP_ENABLE_WRITE=true` | `add_collection_members`, `remove_collection_members`, `refresh_collection`, `create_collection` (unverified) |
-| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices` |
+| `destructive` | `SCCM_MCP_ENABLE_DESTRUCTIVE=true` (requires write) | `delete_devices`, `cleanup_stale_devices` (unverified) |
 
 Tools of a disabled tier are **not registered at all** - the model never sees them. Active tiers
 are printed to stderr at startup. Every write/destructive tool has two steps: called without `confirmation_token` it returns a
@@ -49,7 +49,7 @@ uvx sccm-mcp --demo     # explicit
 ```
 Giving only part of a connection (for example a username without `SCCM_MCP_SERVER`) is still an
 error, and `SCCM_MCP_DEMO=false` makes a missing server an error again.
-All tiers are on in demo mode (read, write, destructive and the unverified tools: all 105 tools),
+All tiers are on in demo mode (read, write, destructive and the unverified tools: all 106 tools),
 because nothing real can change. Set `SCCM_MCP_ENABLE_WRITE=false` (and the other two) to switch a
 tier off again. Demo data is not realistic ConfigMgr
 output and nothing proves a tool works on a real site; see the tool reference for what was verified.
@@ -119,7 +119,7 @@ All via environment variables (`.env` is for local development only; see `.env.e
 | `SCCM_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Lab only; logs a loud warning |
 | `SCCM_MCP_ENABLE_WRITE` / `_DESTRUCTIVE` | `false` | Enable tiers (destructive requires write); per-site override in `sites.toml` |
 | `SCCM_MCP_ENABLED_TOOLS` / `_DISABLED_TOOLS` | empty | Comma-separated tool names. Enabled list empty = all tools of the active tiers; disabled always wins; an unknown name stops the server |
-| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose tools that are implemented but not yet verified on a live site (`create_collection`, `get_my_permissions`, `list_administrators`, `get_package`, `get_task_sequence`, `get_maintenance_windows`, `get_device_maintenance_windows`, `get_device_variables`) |
+| `SCCM_MCP_ENABLE_UNVERIFIED` | `false` | Also expose tools that are implemented but not yet verified on a live site (`create_collection`, `get_my_permissions`, `list_administrators`, `get_package`, `get_task_sequence`, `get_maintenance_windows`, `get_device_maintenance_windows`, `get_device_variables`, `cleanup_stale_devices`) |
 | `SCCM_MCP_MAX_TARGETS` | `25` | Max objects per write or destructive operation |
 | `SCCM_MCP_PLAN_TTL_SECONDS` | `300` | Confirmation token lifetime |
 | `SCCM_MCP_ALLOWED_COLLECTION_IDS` / `_PREFIXES` | - | Comma-separated allow-lists for modifiable collections |
@@ -351,6 +351,7 @@ instead of an error, so an empty result can mean "none" or "not visible to this 
 | Tools | Route | Notes |
 |---|---|---|
 | `delete_devices` | `DELETE wmi/SMS_R_System(<id>)` | Verified live. Irreversible. Active clients are refused unless `include_active=true`; with an allow-list only members of allowed collections |
+| `cleanup_stale_devices` | the same, for clients unseen for `days` (at least 30) | **Unverified**. Previews one batch of at most `SCCM_MCP_MAX_TARGETS`; skips active clients, recent Active Directory logons and devices outside the allow-list; never touches devices without a client |
 
 Device tools take `device_names` (exact host names) or `resource_ids`. Prefer names: the tool
 arguments are what the client shows in its approval dialog.

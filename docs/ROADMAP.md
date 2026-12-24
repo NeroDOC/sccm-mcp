@@ -22,9 +22,9 @@ a list (`device_names`).
 
 ## Done
 
-105 tools: 100 read, 4 write, 1 destructive. 97 are verified on the live sites (the 50 newest
+106 tools: 100 read, 4 write, 2 destructive. 97 are verified on the live sites (the 50 newest
 site queries on one of them only, the other was answering HTTP 503; `get_audit_log` reads a local
-file and is covered by tests); 8 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
+file and is covered by tests); 9 are shipped but unverified and hidden behind `SCCM_MCP_ENABLE_UNVERIFIED`.
 
 ### Read
 | Domain | Tools |
@@ -52,6 +52,7 @@ file and is covered by tests); 8 are shipped but unverified and hidden behind `S
 | Tool | Why unverified |
 |---|---|
 | `create_collection` | the test account has no Create right |
+| `cleanup_stale_devices` | the test site has no client unseen for 30 days; only the refusal path ran live |
 | `get_package`, `get_task_sequence` | no package or task sequence is visible on the test site |
 | `get_maintenance_windows`, `get_device_maintenance_windows` | no collection on the test site has a window |
 | `get_device_variables` | no device on the test site has a variable |
@@ -84,7 +85,7 @@ updates deployed to a collection (not for every update its devices need).
 ### Destructive
 | Domain | Tools | Documentation |
 |---|---|---|
-| Devices | `cleanup_stale_devices` (by criteria, with a preview), `delete_duplicate_devices` | built on verified queries and `delete_devices` |
+| Devices | `delete_duplicate_devices` | built on verified queries and `delete_devices` |
 | Collections | `delete_membership_rule` | `DeleteMembershipRule` is documented; only direct rules are verified |
 
 Bulk destructive tools must show a preview first and respect `SCCM_MCP_MAX_TARGETS`.
@@ -146,7 +147,7 @@ Same note on rights. Testing them also needs disposable objects.
 - Changing RBAC (roles, administrative users).
 
 ## Suggested order for contributors
-1. `cleanup_stale_devices` with a preview (builds on `list_stale_devices` and `delete_devices`).
+1. Verify `cleanup_stale_devices` on a site that has stale clients.
 2. Query, include and exclude collection rules, and their removal.
 3. Read tools blocked by rights: verify with an account that can see the objects.
 4. Deployments, on a test collection.

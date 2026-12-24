@@ -8,6 +8,7 @@ so one singular ``AddMembershipRule`` / ``DeleteMembershipRule`` call is made pe
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sccm_mcp.client import entities as ent
@@ -451,3 +452,93 @@ class DeleteDevices:
             except NotFoundError:
                 gone.append(t["resource_id"])
         return {"deleted": gone, "still_present": still}
+
+
+_SCAN_LIMIT = 1000  # stale candidates examined per call
+_NAMED_SKIPS = 10
+
+
+class CleanupStaleDevices(DeleteDevices):
+    """Delete a batch of ConfigMgr clients not seen for N days. Execution is DeleteDevices'."""
+
+    name = "cleanup_stale_devices"
+
+    @staticmethod
+    def normalize(days: int = 90) -> dict[str, Any]:  # type: ignore[override]
+        if not 30 <= days <= 3650:
+            raise ValidationFailure("days must be between 30 and 3650.")
+        return {"days": days}
+
+    async def plan(self, params: dict[str, Any]) -> Plan:
+        ctx = self.ctx
+        days = params["days"]
+        cutoff = datetime.now(UTC) - timedelta(days=days)
+        batch: list[Device] = []
+        skipped: dict[str, list[str]] = {}
+        offset, more = 0, True
+        while more and len(batch) < ctx.settings.max_targets and offset < _SCAN_LIMIT:
+            page = await ctx.reader.list_stale_devices(days=days, limit=200, offset=offset)
+            more = page.truncated
+            for found in page.items:
+                if len(batch) == ctx.settings.max_targets:
+                    more = True
+                    break
+                offset += 1
+                if found.resource_id is None:
+                    continue
+                label = f"{found.name} ({found.resource_id})"
+                # A recent AD logon means the computer is on: the client is broken, not the PC gone.
+                if _after(found.last_ad_logon, cutoff):
+                    skipped.setdefault("recent Active Directory logon", []).append(label)
+                    continue
+                if found.active:  # spares a device lookup
+                    skipped.setdefault("client marked active", []).append(label)
+                    continue
+                device = await ctx.reader.get_device(resource_id=found.resource_id)
+                if device.active:
+                    skipped.setdefault("client marked active", []).append(label)
+                elif not await self._in_allowed_scope(device.resource_id):
+                    skipped.setdefault("outside the allow-list", []).append(label)
+                else:
+                    batch.append(device)
+        warnings = [
+            f"Skipped {len(names)}, {why}: {', '.join(names[:_NAMED_SKIPS])}"
+            f"{' ...' if len(names) > _NAMED_SKIPS else ''}."
+            for why, names in skipped.items()
+        ]
+        if not batch:
+            raise ValidationFailure(
+                " ".join([f"No device unseen for {days} days can be deleted.", *warnings])
+            )
+        if more:
+            warnings.append(
+                f"Only the first {len(batch)} are in this batch; run again for the rest."
+            )
+        warnings.append(
+            "Deleting a device removes its record, inventory and history from the site database "
+            "and cannot be undone."
+        )
+        targets = [
+            {
+                "resource_id": d.resource_id,
+                "name": d.name,
+                "last_logon_user": d.last_logon_user,
+                "last_logon_timestamp": d.last_logon_timestamp,
+            }
+            for d in batch
+        ]
+        return Plan(
+            self.name,
+            params,
+            targets,
+            f"Delete {len(targets)} device record(s) not seen for {days} days: "
+            f"{', '.join(str(d.name) for d in batch)}.",
+            warnings,
+        )
+
+
+def _after(timestamp: str | None, cutoff: datetime) -> bool:
+    if not timestamp:
+        return False
+    when = datetime.fromisoformat(timestamp)
+    return (when if when.tzinfo else when.replace(tzinfo=UTC)) >= cutoff
