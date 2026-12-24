@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sccm-mcp"
-version = "0.29.1"
+version = "0.29.2"
 description = "MCP server for Microsoft Configuration Manager (SCCM/ConfigMgr/MECM) via the AdminService, with tiered, plan/confirm-gated write access."
 readme = "README.md"
 license = { text = "MIT" }
@@ -18,6 +18,8 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Typing :: Typed",
 ]
 dependencies = [
