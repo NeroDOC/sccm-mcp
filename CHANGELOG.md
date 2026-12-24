@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.29.2] - 2026-12-24
+
+### Added
+- Python 3.14 and 3.15 are tested in CI and listed in the package metadata.
+
 ## [0.29.1] - 2026-12-24
 
 ### Fixed
