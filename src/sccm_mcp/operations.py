@@ -20,7 +20,7 @@ from sccm_mcp.errors import (
     ProtectedTargetError,
     ValidationFailure,
 )
-from sccm_mcp.models import Device
+from sccm_mcp.models import Device, StaleDevice
 from sccm_mcp.safety.plan import Plan
 from sccm_mcp.safety.policy import CollectionRef
 from sccm_mcp.safety.tiers import Tier
@@ -473,7 +473,7 @@ class CleanupStaleDevices(DeleteDevices):
         ctx = self.ctx
         days = params["days"]
         cutoff = datetime.now(UTC) - timedelta(days=days)
-        batch: list[Device] = []
+        batch: list[tuple[Device, StaleDevice]] = []
         skipped: dict[str, list[str]] = {}
         offset, more = 0, True
         while more and len(batch) < ctx.settings.max_targets and offset < _SCAN_LIMIT:
@@ -500,15 +500,24 @@ class CleanupStaleDevices(DeleteDevices):
                 elif not await self._in_allowed_scope(device.resource_id):
                     skipped.setdefault("outside the allow-list", []).append(label)
                 else:
-                    batch.append(device)
+                    batch.append((device, found))
         warnings = [
             f"Skipped {len(names)}, {why}: {', '.join(names[:_NAMED_SKIPS])}"
             f"{' ...' if len(names) > _NAMED_SKIPS else ''}."
             for why, names in skipped.items()
         ]
         if not batch:
+            if more:
+                warnings.append(f"Only the first {offset} stale devices were examined.")
             raise ValidationFailure(
                 " ".join([f"No device unseen for {days} days can be deleted.", *warnings])
+            )
+        batch.sort(key=lambda pair: pair[0].resource_id)  # the token hashes the list order
+        unchecked = [str(d.name) for d, found in batch if not found.last_ad_logon]
+        if unchecked:
+            warnings.append(
+                "No Active Directory logon data, so that check could not be applied to: "
+                f"{', '.join(unchecked)}."
             )
         if more:
             warnings.append(
@@ -522,17 +531,18 @@ class CleanupStaleDevices(DeleteDevices):
             {
                 "resource_id": d.resource_id,
                 "name": d.name,
+                "last_active": found.last_active,
+                "last_ad_logon": found.last_ad_logon,
                 "last_logon_user": d.last_logon_user,
-                "last_logon_timestamp": d.last_logon_timestamp,
             }
-            for d in batch
+            for d, found in batch
         ]
         return Plan(
             self.name,
             params,
             targets,
             f"Delete {len(targets)} device record(s) not seen for {days} days: "
-            f"{', '.join(str(d.name) for d in batch)}.",
+            f"{', '.join(str(d.name) for d, _ in batch)}.",
             warnings,
         )
 
