@@ -156,11 +156,16 @@ class Membership:
         ids = [t["resource_id"] for t in plan.targets]
         members = await self.ctx.reader.members_among(plan.params["collection_id"], ids)
         ok = sorted(i for i in ids if (i in members) == self.expect_member)
-        return {
-            "as_expected": ok,
-            "not_yet": sorted(set(ids) - set(ok)),
-            "note": "Membership is evaluated by the site; 'not_yet' may be a delay.",
-        }
+        pending = sorted(set(ids) - set(ok))
+        state: dict[str, Any] = {"as_expected": ok, "not_yet": pending}
+        if pending:
+            state["note"] = (
+                "The rule change was accepted, but the site has not re-evaluated the collection "
+                "yet; without incremental updates it can stay like this until the next scheduled "
+                f"refresh. Run refresh_collection on {plan.params['collection_id']}, then check "
+                "the members again."
+            )
+        return state
 
 
 class AddMembers(Membership):
