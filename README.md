@@ -404,4 +404,5 @@ No telemetry, no data storage, only your own ConfigMgr site is contacted: see
 [PRIVACY.md](https://github.com/NeroDOC/sccm-mcp/blob/main/PRIVACY.md).
 
 ## License
-MIT - see [LICENSE](LICENSE). Contributions: [CONTRIBUTING.md](https://github.com/NeroDOC/sccm-mcp/blob/main/CONTRIBUTING.md).
+MIT - see [LICENSE](LICENSE). Contributions: [CONTRIBUTING.md](https://github.com/NeroDOC/sccm-mcp/blob/main/CONTRIBUTING.md). Accessibility:
+[ACCESSIBILITY.md](https://github.com/NeroDOC/sccm-mcp/blob/main/ACCESSIBILITY.md).
