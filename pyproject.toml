@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sccm-mcp"
-version = "0.28.0"
+version = "0.28.1"
 description = "MCP server for Microsoft Configuration Manager (SCCM/ConfigMgr/MECM) via the AdminService, with tiered, plan/confirm-gated write access."
 readme = "README.md"
 license = { text = "MIT" }
@@ -32,6 +32,12 @@ dependencies = [
 [project.optional-dependencies]
 # Kerberos with an existing ticket (kinit) on Linux/macOS. Needs system krb5 headers to build.
 kerberos = ["pyspnego[kerberos]>=0.11,<1"]
+
+[project.urls]
+Homepage = "https://github.com/NeroDOC/sccm-mcp"
+Repository = "https://github.com/NeroDOC/sccm-mcp"
+Issues = "https://github.com/NeroDOC/sccm-mcp/issues"
+Changelog = "https://github.com/NeroDOC/sccm-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 sccm-mcp = "sccm_mcp.server:main"
