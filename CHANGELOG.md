@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.29.1] - 2026-12-24
+
+### Fixed
+- `add_collection_members` and `remove_collection_members`: when the membership has not changed
+  yet, the result now says to run `refresh_collection`.
+
 ## [0.29.0] - 2026-12-24
 
 ### Added
