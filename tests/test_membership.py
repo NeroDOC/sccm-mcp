@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import respx
 from mcp.server.mcpserver.exceptions import ToolError
@@ -118,12 +119,15 @@ async def test_remove_uses_delete_action(tmp_path: Path, routes: dict[str, Any])
     routes["state"]["member"] = True  # a direct rule exists
     mcp = serve(tmp_path)
     plan = await call(mcp, "remove_collection_members", ARGS)
-    await call(
+    routes["post"].mock(side_effect=lambda _: httpx.Response(201, json={}))  # not re-evaluated
+    res = await call(
         mcp,
         "remove_collection_members",
         {**ARGS, "confirmation_token": plan["confirmation_token"]},
     )
     assert urlpath(routes["post"]).endswith("AdminService.DeleteMembershipRule")
+    assert res["resulting_state"]["not_yet"] == [DEVICE["ResourceId"]]
+    assert f"refresh_collection on {CID}" in res["resulting_state"]["note"]
 
 
 @pytest.mark.parametrize(
