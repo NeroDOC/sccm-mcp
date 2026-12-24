@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.28.1] - 2026-12-24
+
+### Fixed
+- The package metadata links to the repository, issues and changelog, so PyPI shows them.
+
 ## [0.28.0] - 2026-12-24
 
 ### Added
