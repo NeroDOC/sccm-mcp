@@ -242,23 +242,48 @@ def test_remote_http_validates_origin(origin: str | None, status: int) -> None:
         transport="streamable-http",
         http_host="0.0.0.0",  # noqa: S104
         allow_remote_http=True,
+        http_token="t" * 32,
         http_allowed_origins=["https://mcp.example.com"],
     )
     options = http_options(s)
     options.pop("port")
     app = build_server(s, ctx=build_context(s)).streamable_http_app(**options)
-    headers = {"Accept": "application/json, text/event-stream"} | (
-        {"Origin": origin} if origin else {}
+    headers = (
+        {"Accept": "application/json, text/event-stream"}
+        | {"Authorization": f"Bearer {'t' * 32}"}
+        | ({"Origin": origin} if origin else {})
     )
-    init = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": "2025-11-25",
-            "capabilities": {},
-            "clientInfo": {"name": "c", "version": "1"},
-        },
-    }
     with TestClient(app, base_url="http://proxy.internal") as client:
-        assert client.post("/mcp", json=init, headers=headers).status_code == status
+        assert client.post("/mcp", json=INIT, headers=headers).status_code == status
+
+
+INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {},
+        "clientInfo": {"name": "c", "version": "1"},
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "authorization,status",
+    [
+        (f"Bearer {'t' * 32}", 200),
+        (f"bearer {'t' * 32}", 200),
+        (None, 401),
+        (f"Bearer {'x' * 32}", 401),
+        ("t" * 32, 401),
+    ],
+)
+def test_http_requires_the_bearer_token(authorization: str | None, status: int) -> None:
+    s = make_settings(transport="streamable-http", http_token="t" * 32)
+    app = build_server(s, ctx=build_context(s)).streamable_http_app(host="127.0.0.1")
+    headers = {"Accept": "application/json, text/event-stream"} | (
+        {"Authorization": authorization} if authorization else {}
+    )
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        assert client.post("/mcp", json=INIT, headers=headers).status_code == status

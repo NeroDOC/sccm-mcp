@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.30.0] - 2026-12-27
+
+### Changed
+- **Breaking:** `streamable-http` requires `SCCM_MCP_HTTP_TOKEN` (at least 32 characters). Clients
+  must send `Authorization: Bearer <token>`, other requests get 401. `stdio` is unaffected.
+
+### Fixed
+- `--transport streamable-http` with an invalid configuration prints the error instead of a
+  traceback.
+
 ## [0.29.2] - 2026-12-24
 
 ### Added
