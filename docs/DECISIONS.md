@@ -48,7 +48,9 @@ Own ~40-line `httpx.Auth` on `pyspnego` (Negotiate). `httpx-ntlm` rejected (NTLM
 2023). Kerberos recommended; NTLM is best-effort (connection-bound handshake).
 
 ## D8 - HTTP transport
-Streamable HTTP has no built-in auth; non-loopback bind is refused unless explicitly allowed.
+Streamable HTTP requires one shared bearer token (`SCCM_MCP_HTTP_TOKEN`), also on loopback, where
+any local process could otherwise call the tools. Not OAuth: that needs an issuer, too much for a
+local tool. Non-loopback bind is still refused unless explicitly allowed (no TLS of its own).
 
 ## D9 - Dependencies beyond the base stack
 `pyspnego` (auth), `pydantic-settings` (env config), `pytest-cov` (coverage), `hatchling` (build).
