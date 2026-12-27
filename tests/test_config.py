@@ -63,13 +63,14 @@ def test_csv_lists_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_http_transport_non_loopback_refused() -> None:
-    with pytest.raises(ValidationError, match="authentication"):
+    with pytest.raises(ValidationError, match="reverse proxy"):
         Settings(server="a.example.com", transport="streamable-http", http_host="0.0.0.0")  # noqa: S104
     Settings(
         server="a.example.com",
         transport="streamable-http",
         http_host="0.0.0.0",  # noqa: S104
         allow_remote_http=True,
+        http_token="t" * 32,
     )
 
 
@@ -101,3 +102,18 @@ def test_no_configuration_means_demo_but_a_half_configured_site_is_an_error(
         ConfigError, match="SCCM_MCP_SERVER"
     ):  # credentials but no server: a mistake
         load_settings()
+
+
+@pytest.mark.parametrize("token", [None, "", "short", "with space " * 4])
+def test_streamable_http_requires_a_token(token: str | None) -> None:
+    with pytest.raises(ValueError, match="SCCM_MCP_HTTP_TOKEN"):
+        Settings(server="a.example.com", transport="streamable-http", http_token=token)
+
+
+def test_stdio_needs_no_token_and_the_transport_flag_is_validated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SCCM_MCP_SERVER", "a.example.com")
+    assert load_settings().http_token is None
+    with pytest.raises(ConfigError, match="SCCM_MCP_HTTP_TOKEN"):
+        load_settings(transport="streamable-http")
