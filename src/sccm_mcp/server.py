@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hmac
 import logging
 import os
 import sys
@@ -15,6 +16,9 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from mcp.types import INVALID_PARAMS, CallToolResult, InputRequiredResult
+from starlette.applications import Starlette
+from starlette.responses import Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from sccm_mcp import __version__
 from sccm_mcp.client.read import ReadClient
@@ -106,7 +110,34 @@ def build_contexts(settings: Settings) -> AppContext:
 log = logging.getLogger("sccm_mcp")
 
 
+class BearerAuth:
+    """ASGI middleware: HTTP requests must carry ``Authorization: Bearer <SCCM_MCP_HTTP_TOKEN>``."""
+
+    def __init__(self, app: ASGIApp, token: str) -> None:
+        self.app = app
+        self.token = token.encode()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            scheme, _, value = dict(scope["headers"]).get(b"authorization", b"").partition(b" ")
+            if scheme.lower() != b"bearer" or not hmac.compare_digest(value, self.token):
+                denied = Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+                await denied(scope, receive, send)
+                return
+        elif scope["type"] != "lifespan":  # no websocket routes: refuse anything else
+            return
+        await self.app(scope, receive, send)
+
+
 class SccmServer(MCPServer[Any]):
+    http_token: str | None = None
+
+    def streamable_http_app(self, **kwargs: Any) -> Starlette:
+        app = super().streamable_http_app(**kwargs)
+        if self.http_token:
+            app.add_middleware(BearerAuth, token=self.http_token)
+        return app
+
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
     ) -> CallToolResult | InputRequiredResult:
@@ -154,6 +185,7 @@ def build_server(
         lifespan=lifespan,
         log_level=settings.log_level,
     )
+    mcp.http_token = settings.http_token.get_secret_value() if settings.http_token else None
     pool = list(ctx.sites.values()) or [ctx]
     # A tier is active if any site enables it; each site still enforces its own tiers at runtime.
     active = frozenset().union(*(enabled_tiers(c.settings) for c in pool))
@@ -224,10 +256,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.demo:
         os.environ["SCCM_MCP_DEMO"] = "true"
     try:
-        settings = load_settings(args.env_file)
-        if args.transport:
-            settings = settings.model_copy(update={"transport": args.transport})
-            Settings.model_validate(settings.model_dump())  # re-run consistency checks
+        overrides = {"transport": args.transport} if args.transport else {}
+        settings = load_settings(args.env_file, **overrides)
     except ConfigError as exc:
         print(exc, file=sys.stderr)
         raise SystemExit(2) from None

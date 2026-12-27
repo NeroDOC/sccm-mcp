@@ -19,9 +19,11 @@ within 5 working days.
   whatever that ConfigMgr account's roles allow. Use **separate least-privilege service accounts per
   tier** (see README).
 - The MCP client/host is trusted to show tool calls to the human. Tool annotations are hints only.
-- stdio transport is local-only. The streamable-http transport has **no built-in authentication**: it
-  binds to loopback by default and refuses other addresses unless
-  `SCCM_MCP_ALLOW_REMOTE_HTTP=true`; if you expose it, put an authenticating reverse proxy in front.
+- stdio transport is local-only and opens no port. The streamable-http transport requires a shared
+  bearer token (`SCCM_MCP_HTTP_TOKEN`) on every request. It is one secret for all clients, sent in
+  clear text: it does not identify users, and it does not stop software that can read your files.
+  The server binds to loopback by default and refuses other addresses unless
+  `SCCM_MCP_ALLOW_REMOTE_HTTP=true`; if you expose it, put a reverse proxy with TLS in front.
   In that mode requests carrying an `Origin` not listed in `SCCM_MCP_HTTP_ALLOWED_ORIGINS` are
   refused; checking `Host` is the proxy's job. All tool calls are rate limited
   (`SCCM_MCP_CALL_RATE_PER_MINUTE`).

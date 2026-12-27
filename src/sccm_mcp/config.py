@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -17,6 +17,7 @@ _FALSE = {"0", "false", "no", "off"}
 _DEMO_TIERS = ("enable_write", "enable_destructive", "enable_unverified")
 _CONNECTION_KEYS = ("username", "password", "ca_bundle", "base_path", "insecure_skip_tls_verify")
 _BASE_PATH_RE = re.compile(r"/[A-Za-z0-9_./\-]{0,200}")
+_HTTP_TOKEN_RE = re.compile(r"[A-Za-z0-9._~+/=\-]{32,512}")
 
 
 def _split_csv(value: object) -> object:
@@ -82,6 +83,8 @@ class Settings(BaseSettings):
     http_host: str = "127.0.0.1"
     http_port: int = Field(8000, ge=1, le=65535)
     allow_remote_http: bool = False
+    # Clients of streamable-http send it as "Authorization: Bearer <token>"; stdio ignores it.
+    http_token: SecretStr | None = None
     # Browser origins accepted on a non-loopback bind, e.g. https://mcp.example.com
     http_allowed_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
@@ -146,9 +149,15 @@ class Settings(BaseSettings):
         loopback = self.http_host in LOOPBACK_HOSTS
         if self.transport == "streamable-http" and not self.allow_remote_http and not loopback:
             raise ValueError(
-                "streamable-http has no built-in authentication; binding to a non-loopback "
-                "address requires SCCM_MCP_ALLOW_REMOTE_HTTP=true and a reverse proxy that "
-                "authenticates clients"
+                "binding streamable-http to a non-loopback address requires "
+                "SCCM_MCP_ALLOW_REMOTE_HTTP=true and a reverse proxy that terminates TLS"
+            )
+        if self.transport == "streamable-http" and not (
+            self.http_token and _HTTP_TOKEN_RE.fullmatch(self.http_token.get_secret_value())
+        ):
+            raise ValueError(
+                "streamable-http requires SCCM_MCP_HTTP_TOKEN: at least 32 characters without "
+                'spaces, e.g. python -c "import secrets; print(secrets.token_urlsafe(32))"'
             )
         return self
 
@@ -160,7 +169,7 @@ class Settings(BaseSettings):
 
     @property
     def secret_values(self) -> list[str]:
-        return [self.password.get_secret_value()] if self.password else []
+        return [s.get_secret_value() for s in (self.password, self.http_token) if s]
 
     @property
     def tier_names(self) -> list[str]:
@@ -172,12 +181,12 @@ class Settings(BaseSettings):
         return tiers
 
 
-def load_settings(env_file: str | None = None) -> Settings:
+def load_settings(env_file: str | None = None, **overrides: Any) -> Settings:
     """Load settings, converting pydantic errors into a readable ``ConfigError``."""
     from pydantic import ValidationError
 
     try:
-        return Settings(_env_file=env_file)
+        return Settings(_env_file=env_file, **overrides)
     except ValidationError as exc:
         lines = [
             f"- {'.'.join(str(p) for p in e['loc']) or 'config'}: {e['msg']}" for e in exc.errors()
